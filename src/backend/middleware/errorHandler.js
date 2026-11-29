@@ -1,0 +1,75 @@
+export class HttpError extends Error {
+  constructor(status, message, details = null) {
+    super(message);
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function parsePositiveInt(value, fieldName = 'id') {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new HttpError(400, `Geçersiz ${fieldName} değeri: pozitif tam sayı bekleniyor.`);
+  }
+  return parsed;
+}
+
+export function notFoundHandler(req, res) {
+  res.status(404).json({
+    error: 'Kaynak bulunamadı.',
+    path: req.originalUrl,
+  });
+}
+
+export function errorHandler(err, req, res, next) {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({
+      error: err.message,
+      ...(err.details ? { details: err.details } : {}),
+    });
+  }
+
+  // Geçersiz JSON gövdesi
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Geçersiz JSON gövdesi gönderildi.' });
+  }
+
+  // PostgreSQL hata kodlarını anlamlı HTTP yanıtlarına çevir
+  if (err?.code) {
+    switch (err.code) {
+      case '23505':
+        return res.status(409).json({
+          error: 'Aynı benzersiz değere sahip bir kayıt zaten mevcut.',
+          constraint: err.constraint,
+        });
+      case '23503':
+        return res.status(400).json({
+          error: 'İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı.',
+          constraint: err.constraint,
+        });
+      case '23514':
+        return res.status(400).json({
+          error: 'Gönderilen alan değerleri veritabanı kısıtlarına uymuyor.',
+          constraint: err.constraint,
+        });
+      case '23502':
+        return res.status(400).json({
+          error: `Zorunlu alan boş bırakılamaz: ${err.column || 'bilinmiyor'}.`,
+        });
+      case '22P02':
+      case '22007':
+        return res.status(400).json({
+          error: 'Geçersiz veri tipi veya tarih biçimi gönderildi.',
+        });
+      default:
+        break;
+    }
+  }
+
+  console.error('Sunucu hatası:', err);
+  return res.status(500).json({ error: 'Beklenmeyen bir sunucu hatası oluştu.' });
+}
