@@ -15,10 +15,10 @@ _Bu bölüm geliştirme sürecinde doldurulacaktır._
 | Fatih Ulupınar | Dokümantasyon/Sunum | _Proje dokümantasyonu, raporlama ve sunum hazırlığı_ |
 ## Kullanılan Teknolojiler
 
-<!-- Projede kullanılan programlama dilleri, kütüphaneler, çerçeveler ve araçlar listelenecektir. -->
-- _Örnek: Frontend / Backend teknolojileri_
-- _Örnek: Veritabanı ve araçlar_
-- _Örnek: Versiyon kontrolü (Git / GitHub)_
+- **Frontend:** Vue.js
+- **Backend:** Node.js + Express
+- **Veritabanı:** PostgreSQL
+- **Versiyon Kontrolü ve İş Takibi:** Git / GitHub
 
 ## Temel Özellikler
 
