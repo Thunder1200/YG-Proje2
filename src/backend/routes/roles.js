@@ -6,7 +6,7 @@ import {
   updateRole,
   deleteRole,
 } from '../repositories/roleRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
 
 const router = Router();
 
@@ -47,6 +47,7 @@ router.post('/', async (req, res, next) => {
     if (sector_id === undefined || !title) {
       throw new HttpError(400, 'sector_id ve title alanları zorunludur.');
     }
+    requireText(title, 'title');
 
     const parsedSectorId = parsePositiveInt(sector_id, 'sector_id');
     const created = await createRole({
@@ -70,7 +71,7 @@ router.put('/:id', async (req, res, next) => {
     if (payload.sector_id !== undefined) {
       payload.sector_id = parsePositiveInt(payload.sector_id, 'sector_id');
     }
-    if (payload.title !== undefined) payload.title = String(payload.title).trim();
+    if (payload.title !== undefined) payload.title = requireText(payload.title, 'title');
     if (payload.description !== undefined && payload.description !== null) {
       payload.description = String(payload.description).trim();
     }

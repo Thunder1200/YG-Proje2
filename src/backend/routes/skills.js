@@ -6,7 +6,7 @@ import {
   updateSkill,
   deleteSkill,
 } from '../repositories/skillRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
 
 const router = Router();
 
@@ -42,6 +42,8 @@ router.post('/', async (req, res, next) => {
     if (!name || !category) {
       throw new HttpError(400, 'name ve category alanları zorunludur.');
     }
+    requireText(name, 'name');
+    requireText(category, 'category');
 
     const created = await createSkill({
       name: String(name).trim(),
@@ -60,8 +62,8 @@ router.put('/:id', async (req, res, next) => {
     const id = parsePositiveInt(req.params.id);
     const payload = { ...(req.body || {}) };
 
-    if (payload.name !== undefined) payload.name = String(payload.name).trim();
-    if (payload.category !== undefined) payload.category = String(payload.category).trim();
+    if (payload.name !== undefined) payload.name = requireText(payload.name, 'name');
+    if (payload.category !== undefined) payload.category = requireText(payload.category, 'category');
     if (payload.description !== undefined && payload.description !== null) {
       payload.description = String(payload.description).trim();
     }
