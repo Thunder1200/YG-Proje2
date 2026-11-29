@@ -14,6 +14,18 @@ export function parsePositiveInt(value, fieldName = 'id') {
   return parsed;
 }
 
+/**
+ * Zorunlu metin alanını doğrular: yalnızca boşluktan oluşan değerleri reddeder.
+ * @returns {string} kırpılmış (trim) değer
+ */
+export function requireText(value, fieldName) {
+  const text = value === undefined || value === null ? '' : String(value).trim();
+  if (text === '') {
+    throw new HttpError(400, `${fieldName} alanı boş bırakılamaz.`);
+  }
+  return text;
+}
+
 export function notFoundHandler(req, res) {
   res.status(404).json({
     error: 'Kaynak bulunamadı.',
@@ -46,11 +58,23 @@ export function errorHandler(err, req, res, next) {
           error: 'Aynı benzersiz değere sahip bir kayıt zaten mevcut.',
           constraint: err.constraint,
         });
-      case '23503':
+      case '23503': {
+        // Silme/güncelleme sırasında başka kayıtlar bu kaydı referans alıyorsa çakışmadır.
+        if (/^update or delete on table/.test(err.message || '')) {
+          return res.status(409).json({
+            error: 'Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez.',
+            constraint: err.constraint,
+          });
+        }
+        // Eklenen/güncellenen kayıt var olmayan bir kaydı gösteriyor: Key (sector_id)=(999) ...
+        const field = /Key \(([^)]+)\)=\(([^)]*)\)/.exec(err.detail || '');
         return res.status(400).json({
-          error: 'İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı.',
+          error: field
+            ? `Geçersiz referans: ${field[1]} = ${field[2]} değerine sahip bir kayıt bulunamadı.`
+            : 'Geçersiz referans: ilişkili kayıt bulunamadı.',
           constraint: err.constraint,
         });
+      }
       case '23514':
         return res.status(400).json({
           error: 'Gönderilen alan değerleri veritabanı kısıtlarına uymuyor.',

@@ -35,13 +35,13 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | Kısıt türü | DB vaka | DB geçen | API vaka | API geçen |
 |---|---|---|---|---|
 | FK | 14 | 14 | 4 | 4 |
-| NOT NULL | 10 | 10 | 4 | 3 |
+| NOT NULL | 10 | 10 | 7 | 7 |
 | UNIQUE | 10 | 10 | 3 | 3 |
 | CHECK | 11 | 11 | 2 | 2 |
 | Veri tipi / biçim / pozitif | — | — | 4 | 4 |
-| **Toplam** | **45** | **45** | **17** | **16** |
+| **Toplam** | **45** | **45** | **20** | **20** |
 
-**Sonuç:** 62 vakanın 61'i geçti, 1'i kaldı. Veritabanı katmanındaki tüm kısıtlar (FK, NOT NULL, UNIQUE, CHECK) beklendiği gibi çalışıyor; başarısız vaka ve iyileştirme önerileri 5. bölümde ayrıntılı verilmiştir.
+**Sonuç:** Düzeltmeler uygulandıktan sonra 65 vakanın 65'i geçti, 0'i kaldı. İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir. Ek olarak düzeltmeleri doğrulamak için API-18, API-19 ve API-20 vakaları eklenmiş, API-04 beklentisi `400`'den `409`'a güncellenmiştir.
 
 ## 3. Veritabanı Katmanı Test Kayıtları
 
@@ -145,14 +145,17 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 
 | ID | Tür | Senaryo | Beklenen HTTP | Gerçek HTTP | Uygulamanın hata mesajı | Sonuç |
 |---|---|---|---|---|---|---|
-| API-01 | FK | POST /api/companies — olmayan sector_id | `400` | `400` | İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı. \| constraint=companies_sector_id_fkey | ✅ Geçti |
-| API-02 | FK | POST /api/internships — olmayan company_id | `400` | `400` | İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı. \| constraint=internships_company_id_fkey | ✅ Geçti |
-| API-03 | FK | POST /api/roles — olmayan sector_id | `400` | `400` | İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı. \| constraint=career_roles_sector_id_fkey | ✅ Geçti |
-| API-04 | FK | DELETE /api/companies/:id — stajı olan firma | `400` | `400` | İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı. \| constraint=internships_company_id_fkey | ✅ Geçti |
+| API-01 | FK | POST /api/companies — olmayan sector_id | `400` | `400` | Geçersiz referans: sector_id = 999 değerine sahip bir kayıt bulunamadı. \| constraint=companies_sector_id_fkey | ✅ Geçti |
+| API-02 | FK | POST /api/internships — olmayan company_id | `400` | `400` | Geçersiz referans: company_id = 999 değerine sahip bir kayıt bulunamadı. \| constraint=internships_company_id_fkey | ✅ Geçti |
+| API-03 | FK | POST /api/roles — olmayan sector_id | `400` | `400` | Geçersiz referans: sector_id = 999 değerine sahip bir kayıt bulunamadı. \| constraint=career_roles_sector_id_fkey | ✅ Geçti |
+| API-04 | FK | DELETE /api/companies/:id — stajı olan firma | `409` | `409` | Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez. \| constraint=internships_company_id_fkey | ✅ Geçti |
 | API-05 | NOT NULL | POST /api/companies — name eksik | `400` | `400` | name, sector_id, city ve company_size alanları zorunludur. | ✅ Geçti |
 | API-06 | NOT NULL | POST /api/skills — category eksik | `400` | `400` | name ve category alanları zorunludur. | ✅ Geçti |
 | API-07 | NOT NULL | POST /api/internships — start_date eksik | `400` | `400` | student_id, company_id, start_date ve work_mode alanları zorunludur. | ✅ Geçti |
-| API-08 | NOT NULL | POST /api/companies — name boş string | `400` | `201` | — | ❌ Kaldı |
+| API-08 | NOT NULL | POST /api/companies — name boş string | `400` | `400` | name alanı boş bırakılamaz. | ✅ Geçti |
+| API-18 | NOT NULL | POST /api/skills — name boşluklardan oluşuyor | `400` | `400` | name alanı boş bırakılamaz. | ✅ Geçti |
+| API-19 | NOT NULL | POST /api/roles — title boşluklardan oluşuyor | `400` | `400` | title alanı boş bırakılamaz. | ✅ Geçti |
+| API-20 | NOT NULL | PUT /api/companies/:id — name boşluklardan oluşuyor | `400` | `400` | name alanı boş bırakılamaz. | ✅ Geçti |
 | API-09 | UNIQUE | POST /api/skills — yinelenen ad | `409` | `409` | Aynı benzersiz değere sahip bir kayıt zaten mevcut. \| constraint=skills_name_key | ✅ Geçti |
 | API-10 | UNIQUE | POST /api/companies — yinelenen ad | `409` | `409` | Aynı benzersiz değere sahip bir kayıt zaten mevcut. \| constraint=companies_name_key | ✅ Geçti |
 | API-11 | UNIQUE | POST /api/roles — aynı sektörde yinelenen başlık | `409` | `409` | Aynı benzersiz değere sahip bir kayıt zaten mevcut. \| constraint=uq_career_roles_sector_title | ✅ Geçti |
@@ -173,6 +176,9 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **API-06** — `POST /api/skills {"name":"API Yetkinlik"}`
 - **API-07** — `POST /api/internships {"student_id":1,"company_id":1,"work_mode":"remote"}`
 - **API-08** — `POST /api/companies {"name":"   ","sector_id":1,"city":"Ankara","company_size":"small"}`
+- **API-18** — `POST /api/skills {"name":"   ","category":"tool"}`
+- **API-19** — `POST /api/roles {"sector_id":1,"title":"   "}`
+- **API-20** — `PUT /api/companies/1 {"name":"   "}`
 - **API-09** — `POST /api/skills {"name":"Vue.js","category":"tool"}`
 - **API-10** — `POST /api/companies {"name":"Alfa Sentetik Yazılım A.Ş.","sector_id":1,"city":"Ankara","company_size":"small"}`
 - **API-11** — `POST /api/roles {"sector_id":1,"title":"Frontend Geliştirici"}`
@@ -193,14 +199,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **Neden:** Rotalardaki kontrol `!name` biçimindedir; `"   "` doludur ve geçer. Değer `trim()` ile boş string'e dönüşür. Veritabanında `NOT NULL` yalnızca `NULL` değerini engeller; boş string'i engelleyen bir `CHECK` yoktur.
 - **Etki:** `companies.name`, `companies.city`, `skills.name` vb. alanlarda anlamsız boş kayıtlar oluşabilir.
 - **Öneri:** Rotalarda zorunlu metin alanlarını `trim()` sonrası doğrulamak.
-- **Durum:** Açık.
+- **Durum:** ✅ Düzeltildi. `requireText()` yardımcısı (`src/backend/middleware/errorHandler.js`) `companies`, `skills` ve `career_roles` rotalarının POST ve PUT işlemlerinde boş/boşluk-only değerleri `400` ve *"<alan> alanı boş bırakılamaz."* mesajıyla reddeder. Doğrulama vakaları: API-08, API-18, API-19, API-20.
 
 ### BUL-02 — Foreign Key hatası için tek ve genel mesaj (İyileştirme, düşük öncelik)
 
 - **Vakalar:** API-01…API-04.
 - **Gözlem:** `23503` kodu iki farklı durumu kapsar: (a) eklenen kayıt var olmayan bir kaydı gösteriyor, (b) silinmek istenen kayda başka kayıtlar bağlı. İkisinde de aynı genel mesaj ve `400` dönüyor: *"İlişkili kayıt bulunamadı veya başka kayıtlar tarafından kullanıldığı için işlem yapılamadı."* Kullanıcı hangi durumun oluştuğunu ve hangi alanın hatalı olduğunu mesajdan anlayamıyor. Silme çakışması için `409 Conflict` daha doğrudur.
 - **Öneri:** `err.detail` ve `err.message` kullanılarak iki durumu ayırmak; (a) için hatalı alanı, (b) için silinemeyeceğini belirten mesaj döndürmek.
-- **Durum:** Açık.
+- **Durum:** ✅ Düzeltildi. Var olmayan referans `400` ve *"Geçersiz referans: sector_id = 999 değerine sahip bir kayıt bulunamadı."*; kullanımda olan kaydı silme `409` ve *"Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez."* döner. Doğrulama vakaları: API-01…API-04.
 
 ### Olumlu gözlemler
 

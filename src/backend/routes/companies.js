@@ -6,7 +6,7 @@ import {
   updateCompany,
   deleteCompany,
 } from '../repositories/companyRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
 
 const router = Router();
 
@@ -46,6 +46,9 @@ router.post('/', async (req, res, next) => {
     if (!name || sector_id === undefined || !city || !company_size) {
       throw new HttpError(400, 'name, sector_id, city ve company_size alanları zorunludur.');
     }
+    requireText(name, 'name');
+    requireText(city, 'city');
+    requireText(company_size, 'company_size');
 
     const parsedSectorId = parsePositiveInt(sector_id, 'sector_id');
     const created = await createCompany({
@@ -69,9 +72,11 @@ router.put('/:id', async (req, res, next) => {
     if (payload.sector_id !== undefined) {
       payload.sector_id = parsePositiveInt(payload.sector_id, 'sector_id');
     }
-    if (payload.name !== undefined) payload.name = String(payload.name).trim();
-    if (payload.city !== undefined) payload.city = String(payload.city).trim();
-    if (payload.company_size !== undefined) payload.company_size = String(payload.company_size).trim();
+    if (payload.name !== undefined) payload.name = requireText(payload.name, 'name');
+    if (payload.city !== undefined) payload.city = requireText(payload.city, 'city');
+    if (payload.company_size !== undefined) {
+      payload.company_size = requireText(payload.company_size, 'company_size');
+    }
     if (payload.website !== undefined && payload.website !== null) {
       payload.website = String(payload.website).trim();
     }
