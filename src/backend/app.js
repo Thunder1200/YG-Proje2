@@ -3,9 +3,9 @@ import cors from 'cors';
 import { checkConnection } from './db/pool.js';
 import companiesRouter from './routes/companies.js';
 import skillsRouter from './routes/skills.js';
-import rolesRouter from './routes/roles.js';
-import internshipsRouter from './routes/internships.js';
-import reportsRouter from './routes/reports.js';
+import studentsRouter from './routes/students.js';
+import positionsRouter from './routes/positions.js';
+import analysisRouter from './routes/analysis.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -28,9 +28,9 @@ app.get('/api/health', async (req, res, next) => {
 
 app.use('/api/companies', companiesRouter);
 app.use('/api/skills', skillsRouter);
-app.use('/api/roles', rolesRouter);
-app.use('/api/internships', internshipsRouter);
-app.use('/api/reports', reportsRouter);
+app.use('/api/students', studentsRouter);
+app.use('/api/positions', positionsRouter);
+app.use('/api', analysisRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

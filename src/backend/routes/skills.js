@@ -1,99 +1,54 @@
 import { Router } from 'express';
-import {
-  findAllSkills,
-  findSkillById,
-  createSkill,
-  updateSkill,
-  deleteSkill,
-} from '../repositories/skillRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import { query } from '../db/pool.js';
+import { HttpError } from '../middleware/errorHandler.js';
+import { str, id, optStr, wrap } from '../lib/validate.js';
 
 const router = Router();
 
-router.get('/', async (req, res, next) => {
-  try {
-    const filters = {};
-    if (req.query.category) filters.category = String(req.query.category).trim();
-    if (req.query.q) filters.q = String(req.query.q).trim();
+router.get('/', wrap(async (req, res) => {
+  const { rows } = await query(
+    `SELECT k.id, k.name, k.category,
+            (SELECT COUNT(*)::int FROM position_skills ps WHERE ps.skill_id = k.id) AS position_count,
+            (SELECT COUNT(*)::int FROM student_skills ss WHERE ss.skill_id = k.id) AS student_count
+       FROM skills k
+      WHERE ($1::text IS NULL OR k.category = $1)
+        AND ($2::text IS NULL OR k.name ILIKE '%' || $2 || '%')
+      ORDER BY k.category, k.name`,
+    [optStr(req.query.category), optStr(req.query.q)]
+  );
+  res.json({ data: rows, count: rows.length });
+}));
 
-    const skills = await findAllSkills(filters);
-    res.json({ data: skills, count: skills.length });
-  } catch (err) {
-    next(err);
-  }
-});
+router.get('/categories', wrap(async (req, res) => {
+  const { rows } = await query('SELECT DISTINCT category FROM skills ORDER BY category');
+  res.json({ data: rows.map((r) => r.category) });
+}));
 
-router.get('/:id', async (req, res, next) => {
-  try {
-    const id = parsePositiveInt(req.params.id);
-    const skill = await findSkillById(id);
-    if (!skill) {
-      throw new HttpError(404, 'Yetkinlik kaydı bulunamadı.');
-    }
-    res.json({ data: skill });
-  } catch (err) {
-    next(err);
-  }
-});
+const readBody = (b) => [str(b, 'name', 'Yetkinlik adı', { max: 100 }), str(b, 'category', 'Kategori', { max: 60 })];
 
-router.post('/', async (req, res, next) => {
-  try {
-    const { name, category, description } = req.body || {};
-    if (!name || !category) {
-      throw new HttpError(400, 'name ve category alanları zorunludur.');
-    }
+router.get('/:id', wrap(async (req, res) => {
+  const { rows } = await query('SELECT * FROM skills WHERE id = $1', [id(req.params.id)]);
+  if (!rows[0]) throw new HttpError(404, 'Yetkinlik bulunamadı.');
+  res.json({ data: rows[0] });
+}));
 
-    const created = await createSkill({
-      name: String(name).trim(),
-      category: String(category).trim(),
-      description:
-        description !== undefined && description !== null ? String(description).trim() : null,
-    });
-    res.status(201).json({ data: created });
-  } catch (err) {
-    next(err);
-  }
-});
+router.post('/', wrap(async (req, res) => {
+  const { rows } = await query('INSERT INTO skills (name, category) VALUES ($1,$2) RETURNING *', readBody(req.body));
+  res.status(201).json({ data: rows[0] });
+}));
 
-router.put('/:id', async (req, res, next) => {
-  try {
-    const id = parsePositiveInt(req.params.id);
-    const payload = { ...(req.body || {}) };
+router.put('/:id', wrap(async (req, res) => {
+  const { rows } = await query('UPDATE skills SET name=$1, category=$2 WHERE id=$3 RETURNING *',
+    [...readBody(req.body), id(req.params.id)]);
+  if (!rows[0]) throw new HttpError(404, 'Yetkinlik bulunamadı.');
+  res.json({ data: rows[0] });
+}));
 
-    if (payload.name !== undefined) payload.name = String(payload.name).trim();
-    if (payload.category !== undefined) payload.category = String(payload.category).trim();
-    if (payload.description !== undefined && payload.description !== null) {
-      payload.description = String(payload.description).trim();
-    }
-
-    const hasUpdatableField = ['name', 'category', 'description'].some(
-      (k) => Object.prototype.hasOwnProperty.call(payload, k) && payload[k] !== undefined
-    );
-    if (!hasUpdatableField) {
-      throw new HttpError(400, 'Güncelleme için en az bir geçerli alan gönderilmelidir.');
-    }
-
-    const updated = await updateSkill(id, payload);
-    if (!updated) {
-      throw new HttpError(404, 'Yetkinlik kaydı bulunamadı.');
-    }
-    res.json({ data: updated });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.delete('/:id', async (req, res, next) => {
-  try {
-    const id = parsePositiveInt(req.params.id);
-    const deleted = await deleteSkill(id);
-    if (!deleted) {
-      throw new HttpError(404, 'Yetkinlik kaydı bulunamadı.');
-    }
-    res.json({ message: 'Yetkinlik kaydı silindi.', data: deleted });
-  } catch (err) {
-    next(err);
-  }
-});
+router.delete('/:id', wrap(async (req, res) => {
+  const r = await query('DELETE FROM skills WHERE id = $1', [id(req.params.id)]);
+  if (!r.rowCount) throw new HttpError(404, 'Yetkinlik bulunamadı.');
+  res.json({ message: 'Yetkinlik silindi.' });
+}));
 
 export default router;
+
