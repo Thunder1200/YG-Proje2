@@ -5,6 +5,7 @@ import companiesRouter from './routes/companies.js';
 import skillsRouter from './routes/skills.js';
 import rolesRouter from './routes/roles.js';
 import internshipsRouter from './routes/internships.js';
+import reportsRouter from './routes/reports.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -29,6 +30,7 @@ app.use('/api/companies', companiesRouter);
 app.use('/api/skills', skillsRouter);
 app.use('/api/roles', rolesRouter);
 app.use('/api/internships', internshipsRouter);
+app.use('/api/reports', reportsRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
