@@ -1,27 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import StudentProfileView from './views/StudentProfileView.vue';
-import StudentsView from './views/StudentsView.vue';
+import RolesView from './views/RolesView.vue';
+import InternshipsView from './views/InternshipsView.vue';
 import SkillsView from './views/SkillsView.vue';
 import CompaniesView from './views/CompaniesView.vue';
-import PositionsView from './views/PositionsView.vue';
 import GapView from './views/GapView.vue';
 import ReportsView from './views/ReportsView.vue';
 
 export default createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/ogrenci/profil' },
+    { path: '/', redirect: '/ogrenci/kiyasla' },
     // Öğrenci
-    { path: '/ogrenci/profil', component: StudentProfileView },
-    { path: '/ogrenci/pozisyonlar', component: PositionsView, props: { mode: 'browse' } },
-    { path: '/gap', component: GapView },
+    { path: '/ogrenci/kiyasla', component: GapView },
+    { path: '/ogrenci/pozisyonlar', component: RolesView, props: { mode: 'browse' } },
+    { path: '/ogrenci/stajlar', component: InternshipsView },
     // Firma / Sektör
     { path: '/firma/firmalar', component: CompaniesView },
-    { path: '/firma/pozisyonlar', component: PositionsView, props: { mode: 'manage' } },
+    { path: '/firma/pozisyonlar', component: RolesView, props: { mode: 'manage' } },
     { path: '/firma/yetkinlikler', component: SkillsView },
     // Staj koordinatörü
     { path: '/koordinator/raporlar', component: ReportsView },
-    { path: '/koordinator/ogrenciler', component: StudentsView },
+    { path: '/koordinator/stajlar', component: InternshipsView },
   ],
 });
-

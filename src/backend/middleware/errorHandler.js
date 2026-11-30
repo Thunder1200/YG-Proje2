@@ -1,12 +1,3 @@
-const UNIQUE_MESSAGES = {
-  students_email_key: 'Bu e-posta adresiyle kayıtlı bir öğrenci zaten var.',
-  skills_name_key: 'Bu isimde bir yetkinlik zaten tanımlı.',
-  companies_name_key: 'Bu isimde bir firma zaten kayıtlı.',
-  uq_positions_company_title: 'Bu firmada aynı başlıkla bir pozisyon zaten var.',
-  student_skills_pkey: 'Bu yetkinlik öğrenci profilinde zaten ekli; seviyeyi güncelleyebilirsiniz.',
-  position_skills_pkey: 'Bu yetkinlik pozisyona zaten eklenmiş; seviyeyi güncelleyebilirsiniz.',
-};
-
 export class HttpError extends Error {
   constructor(status, message, details = null) {
     super(message);
@@ -21,6 +12,18 @@ export function parsePositiveInt(value, fieldName = 'id') {
     throw new HttpError(400, `Geçersiz ${fieldName} değeri: pozitif tam sayı bekleniyor.`);
   }
   return parsed;
+}
+
+/**
+ * Zorunlu metin alanını doğrular: yalnızca boşluktan oluşan değerleri reddeder.
+ * @returns {string} kırpılmış (trim) değer
+ */
+export function requireText(value, fieldName) {
+  const text = value === undefined || value === null ? '' : String(value).trim();
+  if (text === '') {
+    throw new HttpError(400, `${fieldName} alanı boş bırakılamaz.`);
+  }
+  return text;
 }
 
 export function notFoundHandler(req, res) {
@@ -52,21 +55,26 @@ export function errorHandler(err, req, res, next) {
     switch (err.code) {
       case '23505':
         return res.status(409).json({
-          error: UNIQUE_MESSAGES[err.constraint] || 'Aynı benzersiz değere sahip bir kayıt zaten mevcut.',
+          error: 'Aynı benzersiz değere sahip bir kayıt zaten mevcut.',
           constraint: err.constraint,
         });
-      case '23001':
-      case '23503':
-        if (err.code === '23001' || /^update or delete on table/.test(err.message || '')) {
+      case '23503': {
+        // Silme/güncelleme sırasında başka kayıtlar bu kaydı referans alıyorsa çakışmadır.
+        if (/^update or delete on table/.test(err.message || '')) {
           return res.status(409).json({
-            error: 'Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez/güncellenemez (örn. bir yetkinlik öğrenci veya pozisyonlarda kullanılıyor).',
+            error: 'Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez.',
             constraint: err.constraint,
           });
         }
+        // Eklenen/güncellenen kayıt var olmayan bir kaydı gösteriyor: Key (sector_id)=(999) ...
+        const field = /Key \(([^)]+)\)=\(([^)]*)\)/.exec(err.detail || '');
         return res.status(400).json({
-          error: 'Seçilen ilişkili kayıt (öğrenci, firma, pozisyon veya yetkinlik) bulunamadı.',
+          error: field
+            ? `Geçersiz referans: ${field[1]} = ${field[2]} değerine sahip bir kayıt bulunamadı.`
+            : 'Geçersiz referans: ilişkili kayıt bulunamadı.',
           constraint: err.constraint,
         });
+      }
       case '23514':
         return res.status(400).json({
           error: 'Gönderilen alan değerleri veritabanı kısıtlarına uymuyor.',

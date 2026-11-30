@@ -21,20 +21,23 @@ Odak noktası görsellik değil; güçlü ilişkisel tasarım, veri bütünlüğ
 - **Backend:** Node.js + Express (`pg` ile ham, parametreli SQL)
 - **Veritabanı:** PostgreSQL 13+
 
+
 ## Klasör Yapısı
 
 ```
+docs/                            # Analiz ve test dokümanları
 src/
-  db/schema.sql, seed.sql        # Tablolar, kısıtlar, örnek veriler
-  backend/                       # Express API (routes/, middleware/, db/, scripts/)
+  db/schema.sql, seed.sql        # Tablolar, kısıtlar, sentetik örnek veri
+  backend/                       # Express API (routes/, repositories/, middleware/)
   frontend/                      # Vue arayüzü (views/, components/)
+  tests/                         # Bütünlük ve SQL injection testleri
 ```
 
 ## Veritabanı Şeması
 
-`students`, `skills`, `companies`, `positions` ve N:M ara tabloları `student_skills (student_id, skill_id, level 1-5)` ile
-`position_skills (position_id, skill_id, min_level 1-5)`. Bileşik PK, FK, `NOT NULL`, `UNIQUE`, `CHECK (level BETWEEN 1 AND 5)` tanımlıdır.
-Silme davranışı: öğrenci/pozisyon/firma silinince bağlı kayıtlar `CASCADE`; kullanımda olan yetkinlik silinemez (`RESTRICT`).
+`users`, `sectors`, `companies`, `career_roles`, `skills` ile N:M ara tabloları `role_skills` (pozisyon-yetkinlik, `required_level`),
+`student_skills` (öğrenci-yetkinlik, `proficiency_level`) ve `internship_skills`; ayrıca `internships` tablosu.
+PK, FK, `NOT NULL`, `UNIQUE` ve `CHECK (... BETWEEN 1 AND 5)` kısıtları `src/db/schema.sql` içinde tanımlıdır.
 
 ## Kurulum ve Çalıştırma (adım adım)
 
@@ -43,26 +46,20 @@ Silme davranışı: öğrenci/pozisyon/firma silinince bağlı kayıtlar `CASCAD
    git clone https://github.com/Thunder1200/YG-Proje2.git
    cd YG-Proje2
    ```
-2. PostgreSQL'de boş bir veritabanı oluşturun:
+2. PostgreSQL'de boş bir veritabanı oluşturun ve şema ile örnek verileri yükleyin:
    ```bash
    createdb -U postgres yg_proje2
+   psql -U postgres -d yg_proje2 -f src/db/schema.sql
+   psql -U postgres -d yg_proje2 -f src/db/seed.sql
    ```
-3. Backend ayarları ve bağımlılıkları:
+3. Backend ayarları ve çalıştırma (http://localhost:3000):
    ```bash
    cd src/backend
-   cp .env.example .env        # Windows: copy .env.example .env  ve içindeki şifreyi düzenleyin
+   cp .env.example .env        # Windows: copy .env.example .env  ve içindeki PGPASSWORD'ü düzenleyin
    npm install
-   ```
-4. Şema ve örnek verileri yükleyin (tekrar çalıştırılabilir, verileri sıfırlar):
-   ```bash
-   npm run db:setup
-   ```
-   (Alternatif: `psql -U postgres -d yg_proje2 -f ../db/schema.sql -f ../db/seed.sql`)
-5. API'yi başlatın (http://localhost:3000):
-   ```bash
    npm start
    ```
-6. Yeni bir terminalde arayüzü başlatın (http://localhost:5173):
+4. Yeni bir terminalde arayüzü başlatın (http://localhost:5173, `/api` istekleri backend'e yönlendirilir):
    ```bash
    cd src/frontend
    npm install
@@ -73,26 +70,23 @@ Silme davranışı: öğrenci/pozisyon/firma silinince bağlı kayıtlar `CASCAD
 
 | Rol | Ekranlar |
 | --- | --- |
-| Öğrenci | Yetkinlik Profilim (CRUD + pozisyonla kıyaslama), Pozisyonları Keşfet, Pozisyonla Kıyasla |
-| Firma/Sektör | Firmalar, Pozisyonlar ve Beklenen Yetkinlikler, Yetkinlik Sözlüğü |
-| Staj Koordinatörü | Raporlar (talep, sektör uyumu, öğrenci-pozisyon uyumu), Öğrenciler |
+| Öğrenci | Pozisyon/sektörle yetkinlik kıyaslama (gap analizi), Pozisyonları Keşfet, Staj Kayıtlarım |
+| Firma/Sektör | Firmalar, Pozisyonlar, Yetkinlik Sözlüğü (CRUD + filtreler) |
+| Staj Koordinatörü | Raporlar (en çok talep edilen yetkinlikler, öğrenci yetkinlik boşlukları), Tüm Stajlar |
 
 ## API Özeti
 
 | Uç nokta | Açıklama |
 | --- | --- |
-| `GET/POST/PUT/DELETE /api/students`, `/skills`, `/companies`, `/positions` | CRUD (+ filtre parametreleri) |
-| `/api/students/:id/skills`, `/api/positions/:id/skills` | N:M yetkinlik eşleşmeleri (GET/POST/PUT/DELETE) |
-| `GET /api/analysis/gap?student_id=&position_id=` | Eşleşen / seviye eksiği / tamamen eksik yetkinlikler |
-| `GET /api/reports/top-skills` | En çok talep edilen yetkinlikler (adet + ortalama seviye) |
-| `GET /api/reports/sector-fit` | Sektör talebi vs. öğrenci seviyeleri |
-| `GET /api/reports/readiness` | Öğrenci × pozisyon uyum yüzdeleri |
+| `/api/companies`, `/api/skills`, `/api/roles`, `/api/internships` | CRUD + filtreler (`q`, `sector_id`, `city`, `company_size`, `category`, `seniority_target`, `student_id`, `company_id`, `role_id`, `status`, `work_mode`) |
+| `GET /api/reports/options` | Arayüz seçim kutuları (öğrenci, sektör, pozisyon) |
+| `GET /api/reports/skill-gap?student_id=&role_id=` (veya `sector_id=`) | Yetkinlik boşluğu analizi: eşleşen / seviye eksiği / tamamen eksik |
+| `GET /api/reports/top-skills` | En çok talep edilen yetkinlikler |
+| `GET /api/reports/student-gaps` | Öğrenci yetkinlik boşlukları ve hazırlık özeti |
 
-Filtreler: öğrenciler `q, department, skill_id, min_level, category`; pozisyonlar `q, company_id, sector, area, category, skill_id, min_level`;
-firmalar `q, sector, city`; yetkinlikler `q, category`.
-Hatalar Türkçe `{ "error": "..." }` gövdesiyle döner (400 doğrulama, 404 bulunamadı, 409 tekrar/ilişki çakışması).
+Hatalar Türkçe `{ "error": "..." }` gövdesiyle döner.
 
 ## Bilinen Eksikler
 
 - Kimlik doğrulama bilinçli olarak yoktur; roller yalnızca arayüz navigasyonudur.
-- Otomatik test paketi yoktur; uçtan uca doğrulama elle/script ile yapılmıştır.
+- Öğrenci yetkinlik profili (`student_skills`) ve pozisyon beklentileri (`role_skills`) için henüz yazma uçları ve arayüz yoktur; bu veriler seed ile gelir.
