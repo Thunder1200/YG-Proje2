@@ -58,9 +58,10 @@ export function errorHandler(err, req, res, next) {
           error: 'Aynı benzersiz değere sahip bir kayıt zaten mevcut.',
           constraint: err.constraint,
         });
+      case '23001': // PostgreSQL 18+ ON DELETE RESTRICT ihlali (restrict_violation)
       case '23503': {
         // Silme/güncelleme sırasında başka kayıtlar bu kaydı referans alıyorsa çakışmadır.
-        if (/^update or delete on table/.test(err.message || '')) {
+        if (err.code === '23001' || /^update or delete on table/.test(err.message || '')) {
           return res.status(409).json({
             error: 'Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez.',
             constraint: err.constraint,

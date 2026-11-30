@@ -46,9 +46,9 @@ const dbCases = [
     sql: `INSERT INTO student_skills (user_id, skill_id, proficiency_level) VALUES (999, 1, 3)` },
   { id: 'DB-FK-10', type: 'FK', title: 'internship_skills: olmayan internship_id', expect: '23503',
     sql: `INSERT INTO internship_skills (internship_id, skill_id, usage_level) VALUES (999, 1, 3)` },
-  { id: 'DB-FK-11', type: 'FK', title: 'ON DELETE RESTRICT: firması olan sektörü silme', expect: '23503',
+  { id: 'DB-FK-11', type: 'FK', title: 'ON DELETE RESTRICT: firması olan sektörü silme', expect: ['23503', '23001'],
     sql: `DELETE FROM sectors WHERE id = 1` },
-  { id: 'DB-FK-12', type: 'FK', title: 'ON DELETE RESTRICT: stajı olan firmayı silme', expect: '23503',
+  { id: 'DB-FK-12', type: 'FK', title: 'ON DELETE RESTRICT: stajı olan firmayı silme', expect: ['23503', '23001'],
     sql: `DELETE FROM companies WHERE id IN (SELECT company_id FROM internships LIMIT 1)` },
   { id: 'DB-FK-13', type: 'FK', title: 'ON DELETE CASCADE: kullanıcı silinince student_skills kayıtları da silinir (pozitif)', expect: 'OK',
     sql: `DELETE FROM users WHERE id IN (SELECT user_id FROM student_skills LIMIT 1)`,
@@ -152,10 +152,11 @@ async function runDbCase(c) {
       verifyNote = `doğrulama=${val} (beklenen ${c.verifyExpect})`;
     }
     await client.query('ROLLBACK');
-    const pass = actual === c.expect && verifyOk;
+    const expectedList = Array.isArray(c.expect) ? c.expect : [c.expect];
+    const pass = expectedList.includes(actual) && verifyOk;
     results.push({
       layer: 'DB', id: c.id, type: c.type, title: c.title, input: c.sql,
-      expected: c.expect, actual, message: [message, verifyNote].filter(Boolean).join(' | '),
+      expected: expectedList.join('/'), actual, message: [message, verifyNote].filter(Boolean).join(' | '),
       constraint, pass,
     });
   } finally {
