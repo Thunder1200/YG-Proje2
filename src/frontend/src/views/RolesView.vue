@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
-import { SENIORITY, label } from '../lib.js';
+import { SENIORITY, label, debounce } from '../lib.js';
 
 const props = defineProps({ mode: { type: String, default: 'manage' } }); // browse: salt okunur
 const manage = props.mode === 'manage';
@@ -17,6 +17,7 @@ const errors = reactive({});
 async function load() {
   try { items.value = (await api.get('/api/roles', filters)).data; } catch (e) { notifyError(e); }
 }
+const debouncedLoad = debounce(load, 200);
 onMounted(async () => {
   try { sectors.value = (await api.get('/api/reports/options')).data.sectors; } catch (e) { notifyError(e); }
   load();
@@ -65,7 +66,7 @@ async function remove(r) {
 
   <div class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="filters.q" @input="load" placeholder="başlık" /></label>
+      <label>Ara <input v-model="filters.q" @input="debouncedLoad" placeholder="başlık" /></label>
       <label>Sektör <select v-model="filters.sector_id" @change="load"><option value="">Tümü</option><option v-for="s in sectors" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
       <label>Kıdem <select v-model="filters.seniority_target" @change="load"><option value="">Tümü</option><option v-for="(t, k) in SENIORITY" :key="k" :value="k">{{ t }}</option></select></label>
     </div>

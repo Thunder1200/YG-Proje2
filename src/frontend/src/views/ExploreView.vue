@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { api } from '../api.js';
 import { notifyError } from '../toast.js';
-import { CATEGORIES, SENIORITY, WORK_MODES, STATUSES, IMPORTANCE, label } from '../lib.js';
+import { CATEGORIES, SENIORITY, WORK_MODES, STATUSES, IMPORTANCE, label, debounce } from '../lib.js';
 
 const ACQUIRED_VIA = {
   course: 'Ders',
@@ -82,6 +82,10 @@ async function loadInternshipSkills() {
   }
 }
 
+const debouncedLoadRoleSkills = debounce(loadRoleSkills, 200);
+const debouncedLoadStudentSkills = debounce(loadStudentSkills, 200);
+const debouncedLoadInternshipSkills = debounce(loadInternshipSkills, 200);
+
 function switchTab(tab) {
   activeTab.value = tab;
   if (tab === 'role-skills') loadRoleSkills();
@@ -137,7 +141,7 @@ onMounted(async () => {
   <!-- SEKME 1: SEKTÖR - POZİSYON - YETKİNLİK -->
   <div v-if="activeTab === 'role-skills'" class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="roleFilters.q" @input="loadRoleSkills" placeholder="pozisyon, yetkinlik..." /></label>
+      <label>Ara <input v-model="roleFilters.q" @input="debouncedLoadRoleSkills" placeholder="pozisyon, yetkinlik..." /></label>
       <label>Sektör
         <select v-model="roleFilters.sector_id" @change="loadRoleSkills">
           <option value="">Tümü</option>
@@ -216,7 +220,7 @@ onMounted(async () => {
   <!-- SEKME 2: ÖĞRENCİ - YETKİNLİK -->
   <div v-else-if="activeTab === 'student-skills'" class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="studentFilters.q" @input="loadStudentSkills" placeholder="öğrenci, yetkinlik..." /></label>
+      <label>Ara <input v-model="studentFilters.q" @input="debouncedLoadStudentSkills" placeholder="öğrenci, yetkinlik..." /></label>
       <label>Bölüm
         <select v-model="studentFilters.department" @change="loadStudentSkills">
           <option value="">Tümü</option>
@@ -289,7 +293,7 @@ onMounted(async () => {
   <!-- SEKME 3: FİRMA - STAJ - YETKİNLİK -->
   <div v-else class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="internshipFilters.q" @input="loadInternshipSkills" placeholder="firma, öğrenci, yetkinlik..." /></label>
+      <label>Ara <input v-model="internshipFilters.q" @input="debouncedLoadInternshipSkills" placeholder="firma, öğrenci, yetkinlik..." /></label>
       <label>Sektör
         <select v-model="internshipFilters.sector_id" @change="loadInternshipSkills">
           <option value="">Tümü</option>
@@ -306,6 +310,12 @@ onMounted(async () => {
         <select v-model="internshipFilters.skill_id" @change="loadInternshipSkills">
           <option value="">Tümü</option>
           <option v-for="sk in meta.skills" :key="sk.id" :value="sk.id">{{ sk.name }}</option>
+        </select>
+      </label>
+      <label>Kategori
+        <select v-model="internshipFilters.category" @change="loadInternshipSkills">
+          <option value="">Tümü</option>
+          <option v-for="(t, k) in CATEGORIES" :key="k" :value="k">{{ t }}</option>
         </select>
       </label>
       <label>Çalışma Modeli

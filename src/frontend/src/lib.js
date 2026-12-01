@@ -7,6 +7,28 @@ export const STATUSES = { planned: 'Planlandı', ongoing: 'Devam ediyor', comple
 export const IMPORTANCE = { must_have: 'Zorunlu', nice_to_have: 'Artı' };
 
 export const label = (map, key) => map[key] || key || '-';
-export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('tr-TR') : '-');
-// <input type="date"> için yyyy-mm-dd
-export const inputDate = (d) => (d ? new Date(d).toLocaleDateString('sv-SE') : '');
+
+// Saat diliminden bağımsız YYYY-MM-DD -> DD.MM.YYYY dönüşümü
+export function fmtDate(d) {
+  if (!d) return '-';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d));
+  if (m) return `${m[3]}.${m[2]}.${m[1]}`;
+  return new Date(d).toLocaleDateString('tr-TR');
+}
+
+// <input type="date"> için saat diliminden bağımsız yyyy-mm-dd
+export function inputDate(d) {
+  if (!d) return '';
+  const s = String(d);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return new Date(d).toLocaleDateString('sv-SE');
+}
+
+// Hızlı metin girişinde gereksiz istekleri ve yarış durumlarını önler
+export function debounce(fn, delay = 200) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+}

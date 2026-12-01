@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Node.js-ESM-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
   <img src="https://img.shields.io/badge/Express-4.21-111827?style=flat-square&logo=express&logoColor=white" alt="Express 4" />
   <img src="https://img.shields.io/badge/PostgreSQL-13+-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 13+" />
-  <img src="https://img.shields.io/badge/Tests-143%20Passing-16A34A?style=flat-square" alt="143 Passing Tests" />
+  <img src="https://img.shields.io/badge/Tests-166%20Passing-16A34A?style=flat-square" alt="166 Passing Tests" />
 </p>
 
 <p>
@@ -47,7 +47,7 @@
 | **Backend** | Node.js (ESM), Express (`4.21`), `cors`, `dotenv` | Katmanlı REST API, girdi doğrulama ve merkezi PostgreSQL hata çevirimi |
 | **Veri Erişimi** | `pg` (`node-postgres` `Pool`) | ORM kullanmadan şeffaf, `%100` parametreli ham SQL sorguları |
 | **Veritabanı** | PostgreSQL `13+` | 3NF ilişkisel şema, tetikleyiciler (`updated_at`) ve referans bütünlüğü |
-| **Test & Kalite** | Node.js `assert` & `http` test betikleri | Veri bütünlüğü (`70`), SQL Injection (`66`) ve E2E entegrasyon (`7`) testleri |
+| **Test & Kalite** | Node.js `assert` & `http` test betikleri | Veri bütünlüğü (`70`), SQL Injection (`89`) ve E2E entegrasyon (`7`) testleri |
 
 ---
 
@@ -250,7 +250,7 @@ Tarayıcıda **`http://localhost:5173`** adresini açın.
 | Test Paketi | Dosya | Kapsam | Sonuç |
 | --- | --- | --- | :---: |
 | **Veri Bütünlüğü** | `src/tests/integrity.test.mjs` | PK, FK (`RESTRICT`/`CASCADE`/`SET NULL`), `NOT NULL`, `UNIQUE`, `CHECK` ve API hata kodları | `70 / 70` |
-| **SQL Güvenliği** | `src/tests/sql-injection.test.mjs` | `GET`, `POST`, `PUT` ve sayısal parametrelerde SQL Injection + mass assignment direnci | `66 / 66` |
+| **SQL Güvenliği** | `src/tests/sql-injection.test.mjs` | `GET`, `POST`, `PUT` ve sayısal parametrelerde SQL Injection + mass assignment direnci | `89 / 89` |
 | **Entegrasyon (E2E)** | `src/tests/integration.test.mjs` | Sağlık, CRUD, çoklu filtreleme, skill-gap, raporlar ve `/api/explore/*` uçtan uca akışları | `7 / 7` |
 
 <details>
@@ -312,7 +312,7 @@ YG-Proje2/
     │       └── views/                      # 7 Vue ekranı (Gap, Companies, Skills, Roles, Internships, Reports, Explore)
     └── tests/
         ├── integrity.test.mjs              # 70 bütünlük testi
-        ├── sql-injection.test.mjs          # 66 SQL injection testi
+        ├── sql-injection.test.mjs          # 89 SQL injection testi
         └── integration.test.mjs            # 7 E2E entegrasyon senaryosu
 ```
 

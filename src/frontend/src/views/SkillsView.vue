@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
-import { CATEGORIES, label } from '../lib.js';
+import { CATEGORIES, label, debounce } from '../lib.js';
 
 const items = ref([]);
 const filters = reactive({ q: '', category: '' });
@@ -13,6 +13,7 @@ const errors = reactive({});
 async function load() {
   try { items.value = (await api.get('/api/skills', filters)).data; } catch (e) { notifyError(e); }
 }
+const debouncedLoad = debounce(load, 200);
 onMounted(load);
 
 function validate() {
@@ -57,7 +58,7 @@ async function remove(s) {
 
   <div class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="filters.q" @input="load" placeholder="yetkinlik adı" /></label>
+      <label>Ara <input v-model="filters.q" @input="debouncedLoad" placeholder="yetkinlik adı" /></label>
       <label>Kategori
         <select v-model="filters.category" @change="load"><option value="">Tümü</option><option v-for="(t, k) in CATEGORIES" :key="k" :value="k">{{ t }}</option></select>
       </label>

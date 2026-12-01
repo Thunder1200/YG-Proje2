@@ -54,7 +54,9 @@ router.post('/', async (req, res, next) => {
       sector_id: parsedSectorId,
       title: String(title).trim(),
       description:
-        description !== undefined && description !== null ? String(description).trim() : null,
+        description !== undefined && description !== null && String(description).trim() !== ''
+          ? String(description).trim()
+          : null,
       seniority_target: seniority_target ? String(seniority_target).trim() : 'intern',
     });
     res.status(201).json({ data: created });
@@ -73,7 +75,8 @@ router.put('/:id', async (req, res, next) => {
     }
     if (payload.title !== undefined) payload.title = requireText(payload.title, 'title');
     if (payload.description !== undefined && payload.description !== null) {
-      payload.description = String(payload.description).trim();
+      const trimmed = String(payload.description).trim();
+      payload.description = trimmed === '' ? null : trimmed;
     }
     if (payload.seniority_target !== undefined) {
       payload.seniority_target = requireText(payload.seniority_target, 'seniority_target');
