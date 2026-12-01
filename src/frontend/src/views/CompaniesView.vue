@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
-import { SIZES, label } from '../lib.js';
+import { SIZES, label, debounce } from '../lib.js';
 
 const items = ref([]);
 const sectors = ref([]);
@@ -14,6 +14,7 @@ const errors = reactive({});
 async function load() {
   try { items.value = (await api.get('/api/companies', filters)).data; } catch (e) { notifyError(e); }
 }
+const debouncedLoad = debounce(load, 200);
 onMounted(async () => {
   try { sectors.value = (await api.get('/api/reports/options')).data.sectors; } catch (e) { notifyError(e); }
   load();
@@ -64,9 +65,9 @@ async function remove(c) {
 
   <div class="card">
     <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="filters.q" @input="load" placeholder="firma adı" /></label>
+      <label>Ara <input v-model="filters.q" @input="debouncedLoad" placeholder="firma adı" /></label>
       <label>Sektör <select v-model="filters.sector_id" @change="load"><option value="">Tümü</option><option v-for="s in sectors" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-      <label>Şehir <input v-model="filters.city" @input="load" placeholder="şehir adı" /></label>
+      <label>Şehir <input v-model="filters.city" @input="debouncedLoad" placeholder="şehir adı" /></label>
       <label>Ölçek <select v-model="filters.company_size" @change="load"><option value="">Tümü</option><option v-for="(t, k) in SIZES" :key="k" :value="k">{{ t }}</option></select></label>
     </div>
     <table>

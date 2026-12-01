@@ -56,7 +56,10 @@ router.post('/', async (req, res, next) => {
       sector_id: parsedSectorId,
       city: String(city).trim(),
       company_size: String(company_size).trim(),
-      website: website !== undefined && website !== null ? String(website).trim() : null,
+      website:
+        website !== undefined && website !== null && String(website).trim() !== ''
+          ? String(website).trim()
+          : null,
     });
     res.status(201).json({ data: created });
   } catch (err) {
@@ -78,7 +81,8 @@ router.put('/:id', async (req, res, next) => {
       payload.company_size = requireText(payload.company_size, 'company_size');
     }
     if (payload.website !== undefined && payload.website !== null) {
-      payload.website = String(payload.website).trim();
+      const trimmed = String(payload.website).trim();
+      payload.website = trimmed === '' ? null : trimmed;
     }
 
     const hasUpdatableField = ['name', 'sector_id', 'city', 'company_size', 'website'].some(

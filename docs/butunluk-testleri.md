@@ -34,14 +34,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 
 | Kısıt türü | DB vaka | DB geçen | API vaka | API geçen |
 |---|---|---|---|---|
-| FK | 14 | 14 | 4 | 4 |
+| FK | 18 | 18 | 5 | 5 |
 | NOT NULL | 10 | 10 | 7 | 7 |
 | UNIQUE | 10 | 10 | 3 | 3 |
 | CHECK | 11 | 11 | 2 | 2 |
 | Veri tipi / biçim / pozitif | — | — | 4 | 4 |
-| **Toplam** | **45** | **45** | **20** | **20** |
+| **Toplam** | **49** | **49** | **21** | **21** |
 
-**Sonuç:** Düzeltmeler uygulandıktan sonra 65 vakanın 65'i geçti, 0'i kaldı. İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir. Ek olarak düzeltmeleri doğrulamak için API-18, API-19 ve API-20 vakaları eklenmiş, API-04 beklentisi `400`'den `409`'a güncellenmiştir.
+**Sonuç:** Düzeltmeler ve PR #32 (`skill_id ON DELETE RESTRICT` + `DB-FK-15..18`, `API-21`) sonrasında toplam **70 vakanın 70'i geçti, 0'ı kaldı.** İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir. Ek olarak API-18, API-19, API-20, API-21 ve DB-FK-15..18 vakaları eklenmiş, API-04 beklentisi `400`'den `409`'a güncellenmiştir.
 
 ## 3. Veritabanı Katmanı Test Kayıtları
 

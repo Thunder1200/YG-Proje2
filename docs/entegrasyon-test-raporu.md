@@ -12,7 +12,7 @@ Tüm modüllerin (veritabanı, CRUD, çoklu filtreleme, yetkinlik boşluğu anal
 | --- | --- | ---: | ---: | ---: |
 | `src/tests/integration.test.mjs` | Uçtan uca (E2E) işlevsel senaryolar | 7 | 7 | 0 |
 | `src/tests/integrity.test.mjs` | Veri doğrulama ve referans bütünlüğü (DB + API) | 70 | 70 | 0 |
-| `src/tests/sql-injection.test.mjs` | Parametreli sorgu ve SQL injection koruması | 66 | 66 | 0 |
+| `src/tests/sql-injection.test.mjs` | Parametreli sorgu ve SQL injection koruması | 89 | 89 | 0 |
 | `src/frontend` (`npm run build`) | Vue 3 + Vite üretim derlemesi | 1 | 1 | 0 |
 
 ## 2. Çalıştırılan Uçtan Uca İşlevsel Test Senaryoları

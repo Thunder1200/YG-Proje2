@@ -150,7 +150,7 @@ Bu bölüm, `schema.sql` ile P2-01 ve P2-02 arasındaki farkları gösterir.
 2. **Pozisyon zorunluluğu:** Staj formunda zorunludur (ekip kararı). Veritabanında boş bırakılabilir kalır, zorunluluk uygulama tarafında sağlanır.
 3. **Staj değerlendirmesi (`overall_rating`, `summary`):** Şemada var. Staj formunda opsiyonel, analiz ve raporlarda kullanılmaz (ekip kararı).
 4. **Devam eden staj ile bitiş tarihi:** Şema bitiş tarihi boş bırakmaya izin veriyor. "Tamamlandı" durumunda bitiş tarihinin zorunlu olması şemada kontrol edilmiyor, uygulama tarafında yapılmalı.
-5. **Yetkinlik silinmesi:** Şemada `ON DELETE CASCADE` ile tanımlı. Ekip kararına göre kullanılan yetkinlik silinemeyecek, bu değişiklik `ON DELETE RESTRICT` ile P2-06'da yapılacak.
+5. **Yetkinlik silinmesi:** Başlangıçta `ON DELETE CASCADE` olan kural, ekip kararı doğrultusunda PR #32 ile `schema.sql` içinde `ON DELETE RESTRICT` olarak güncellenmiştir (`role_skills`, `student_skills`, `internship_skills`). Kullanılan yetkinlik silinmeye çalışıldığında `409 Conflict` döner.
 6. **Pozisyon ve firma sektörü:** Staj kaydında pozisyonun sektörü firmanın sektörüyle aynı olmalıdır. Şema bunu kontrol etmez, uygulama kuralıdır.
 
 ## 6. Sürüm Notu

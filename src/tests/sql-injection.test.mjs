@@ -96,6 +96,10 @@ try {
     ['/api/internships', 'status', 'internships'],
     ['/api/internships', 'work_mode', 'internships'],
     ['/api/reports/top-skills', 'category', null],
+    ['/api/explore/student-skills', 'q', 'student_skills'],
+    ['/api/explore/student-skills', 'department', 'student_skills'],
+    ['/api/explore/role-skills', 'q', 'role_skills'],
+    ['/api/explore/internship-skills', 'q', 'internship_skills'],
   ];
   for (const [path, param, table] of filters) {
     for (const p of PAYLOADS) {
@@ -120,6 +124,9 @@ try {
     '/api/internships?student_id=1%20OR%201=1', '/api/companies?sector_id=1;DROP%20TABLE%20companies',
     '/api/reports/top-skills?limit=5;SELECT%20pg_sleep(5)', '/api/reports/skill-gap?student_id=1%20OR%201=1&role_id=1',
     '/api/reports/student-gaps?sector_id=1%20OR%201=1',
+    '/api/explore/student-skills?min_level=1%20OR%201=1',
+    '/api/explore/role-skills?sector_id=1;DROP%20TABLE%20sectors',
+    '/api/explore/internship-skills?company_id=1%20UNION%20SELECT%201',
   ];
   for (const url of numeric) {
     await record({

@@ -49,7 +49,9 @@ router.post('/', async (req, res, next) => {
       name: String(name).trim(),
       category: String(category).trim(),
       description:
-        description !== undefined && description !== null ? String(description).trim() : null,
+        description !== undefined && description !== null && String(description).trim() !== ''
+          ? String(description).trim()
+          : null,
     });
     res.status(201).json({ data: created });
   } catch (err) {
@@ -65,7 +67,8 @@ router.put('/:id', async (req, res, next) => {
     if (payload.name !== undefined) payload.name = requireText(payload.name, 'name');
     if (payload.category !== undefined) payload.category = requireText(payload.category, 'category');
     if (payload.description !== undefined && payload.description !== null) {
-      payload.description = String(payload.description).trim();
+      const trimmed = String(payload.description).trim();
+      payload.description = trimmed === '' ? null : trimmed;
     }
 
     const hasUpdatableField = ['name', 'category', 'description'].some(

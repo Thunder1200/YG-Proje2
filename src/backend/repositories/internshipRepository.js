@@ -42,7 +42,9 @@ export async function findAllInternships(filters = {}) {
     SELECT i.id, i.student_id, u.full_name AS student_name,
            i.company_id, c.name AS company_name,
            i.role_id, r.title AS role_title,
-           i.start_date, i.end_date, i.work_mode, i.status,
+           TO_CHAR(i.start_date, 'YYYY-MM-DD') AS start_date,
+           TO_CHAR(i.end_date, 'YYYY-MM-DD') AS end_date,
+           i.work_mode, i.status,
            i.overall_rating, i.summary, i.created_at
     FROM internships i
     JOIN users u ON u.id = i.student_id
@@ -61,7 +63,9 @@ export async function findInternshipById(id) {
     SELECT i.id, i.student_id, u.full_name AS student_name,
            i.company_id, c.name AS company_name,
            i.role_id, r.title AS role_title,
-           i.start_date, i.end_date, i.work_mode, i.status,
+           TO_CHAR(i.start_date, 'YYYY-MM-DD') AS start_date,
+           TO_CHAR(i.end_date, 'YYYY-MM-DD') AS end_date,
+           i.work_mode, i.status,
            i.overall_rating, i.summary, i.created_at
     FROM internships i
     JOIN users u ON u.id = i.student_id
@@ -91,7 +95,9 @@ export async function createInternship({
       work_mode, status, overall_rating, summary
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    RETURNING id, student_id, company_id, role_id, start_date, end_date,
+    RETURNING id, student_id, company_id, role_id,
+              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
+              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
               work_mode, status, overall_rating, summary, created_at
   `;
 
@@ -129,7 +135,9 @@ export async function updateInternship(id, data) {
     UPDATE internships
     SET ${setClauses.join(', ')}
     WHERE id = $${params.length}
-    RETURNING id, student_id, company_id, role_id, start_date, end_date,
+    RETURNING id, student_id, company_id, role_id,
+              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
+              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
               work_mode, status, overall_rating, summary, created_at
   `;
 
@@ -141,7 +149,9 @@ export async function deleteInternship(id) {
   const sql = `
     DELETE FROM internships
     WHERE id = $1
-    RETURNING id, student_id, company_id, role_id, start_date, end_date,
+    RETURNING id, student_id, company_id, role_id,
+              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
+              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
               work_mode, status, overall_rating, summary, created_at
   `;
 
