@@ -11,8 +11,8 @@ export async function findAllCompanies(filters = {}) {
     conditions.push(`c.sector_id = $${params.length}`);
   }
   if (filters.city) {
-    params.push(filters.city);
-    conditions.push(`c.city = $${params.length}`);
+    params.push(`%${filters.city}%`);
+    conditions.push(`c.city ILIKE $${params.length}`);
   }
   if (filters.company_size) {
     params.push(filters.company_size);

@@ -33,7 +33,7 @@ function reset() { Object.assign(form, empty()); Object.keys(errors).forEach((k)
 async function save() {
   if (!validate()) return;
   try {
-    const body = { sector_id: +form.sector_id, title: form.title, description: form.description, seniority_target: form.seniority_target };
+    const body = { sector_id: +form.sector_id, title: form.title, description: form.description.trim() || null, seniority_target: form.seniority_target };
     if (form.id) await api.put(`/api/roles/${form.id}`, body); else await api.post('/api/roles', body);
     notify(form.id ? 'Pozisyon güncellendi.' : 'Pozisyon eklendi.');
     reset(); await load();

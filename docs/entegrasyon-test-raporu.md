@@ -10,8 +10,8 @@ Tüm modüllerin (veritabanı, CRUD, çoklu filtreleme, yetkinlik boşluğu anal
 
 | Test Paketi / Kontrol | Kapsam | Toplam | Geçen | Kalan |
 | --- | --- | ---: | ---: | ---: |
-| `src/tests/integration.test.mjs` | Uçtan uca (E2E) işlevsel senaryolar | 6 | 6 | 0 |
-| `src/tests/integrity.test.mjs` | Veri doğrulama ve referans bütünlüğü (DB + API) | 65 | 65 | 0 |
+| `src/tests/integration.test.mjs` | Uçtan uca (E2E) işlevsel senaryolar | 7 | 7 | 0 |
+| `src/tests/integrity.test.mjs` | Veri doğrulama ve referans bütünlüğü (DB + API) | 70 | 70 | 0 |
 | `src/tests/sql-injection.test.mjs` | Parametreli sorgu ve SQL injection koruması | 66 | 66 | 0 |
 | `src/frontend` (`npm run build`) | Vue 3 + Vite üretim derlemesi | 1 | 1 | 0 |
 
@@ -25,15 +25,19 @@ Tüm modüllerin (veritabanı, CRUD, çoklu filtreleme, yetkinlik boşluğu anal
 | **E2E-04** | Staj Kayıtları | Bitiş < başlangıç tarihinde `400` hata kontrolü, staj oluşturma, çoklu filtre (`student_id`, `company_id`, `status`, `work_mode`), güncelleme ve silme | **GEÇTİ** | `internship#8` tam akış + tarih kısıtı (`400`) doğrulandı |
 | **E2E-05** | Yetkinlik Boşluğu (Skill Gap) | `GET /api/reports/skill-gap` ile pozisyon (`role_id`) ve sektör (`sector_id`) bazlı analiz; eşleşen/eksik ayrımı; hatalı kombinasyonda `400`, olmayan öğrencide `404` | **GEÇTİ** | Pozisyon hazırlık `%79`, sektör hazırlık `%32`, hata kodları doğrulandı |
 | **E2E-06** | Karar Destek Raporları | `GET /api/reports/top-skills` (filtresiz ve sektör+kategori filtreli), `GET /api/reports/student-gaps`, geçersiz kategori parametresinde `400` | **GEÇTİ** | `top-skills`: 10 kayıt, `student-gaps`: 6 öğrenci hazırlık özeti |
+| **E2E-07** | Çoklu Tablo (JOIN) Filtreleme | `GET /api/explore/meta`, `/role-skills`, `/student-skills`, `/internship-skills` çoklu filtreler + geçersiz `min_level` (`400`) | **GEÇTİ** | 3 JOIN uç noktası ve filtre doğrulamaları geçti |
 
 ## 3. Kapatılan Hata ve Entegrasyon PR Referansları
 
 | PR | Kapsam / Çözülen Sorun | İlgili Issue |
 | --- | --- | --- |
 | **#20, #21, #23** | PostgreSQL şema/seed, CRUD API ve yetkinlik boşluğu / rapor API'leri | #11 (`P2-08`), #12 (`P2-09`) |
-| **#24** | Bütünlük testleri ve kısıt hata kodlarının (`23001`/`23503`, `409`) düzeltilmesi | #16 (`P2-13`) |
+| **#24** | Bütünlük testleri ve boş alan / FK hata mesajlarının düzeltilmesi | #16 (`P2-13`) |
 | **#25** | Parametreli sorgu ve SQL injection güvenlik testleri | #17 (`P2-14`) |
 | **#27** | Vue arayüzünün mevcut `main` şeması ve API uç noktalarına uyarlanması, merge çakışmalarının giderilmesi | #13 (`P2-10`), #15 (`P2-12`) |
+| **#28** | PostgreSQL 18/19 `ON DELETE RESTRICT` (`23001`) hata kodunun `409 Conflict` olarak ele alınması | #18 (`P2-15`) |
+| **#32** | `skill_id` için `ON DELETE RESTRICT` kısıtı ve 5 yeni bütünlük testi (`70/70`) | #9 (`P2-06`), #16 (`P2-13`) |
+| **#35** | Çoklu tablo (JOIN) sorguları (`/api/explore/*`) ve 3 sekmeli filtreleme ekranı | #14 (`P2-11`) |
 
 ## 4. Tekrar Çalıştırma Adımları
 

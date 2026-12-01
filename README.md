@@ -71,20 +71,27 @@ PK, FK, `NOT NULL`, `UNIQUE` ve `CHECK (... BETWEEN 1 AND 5)` kısıtları `src/
 | Rol | Ekranlar |
 | --- | --- |
 | Öğrenci | Pozisyon/sektörle yetkinlik kıyaslama (gap analizi), Pozisyonları Keşfet, Staj Kayıtlarım |
-| Firma/Sektör | Firmalar, Pozisyonlar, Yetkinlik Sözlüğü (CRUD + filtreler) |
-| Staj Koordinatörü | Raporlar (en çok talep edilen yetkinlikler, öğrenci yetkinlik boşlukları), Tüm Stajlar |
+| Admin (Katalog) | Firmalar, Pozisyonlar, Yetkinlik Sözlüğü (CRUD + filtreler) |
+| Danışman / Koordinatör | Raporlar (en çok talep edilen yetkinlikler, öğrenci yetkinlik boşlukları), Tüm Stajlar, Çoklu Filtreleme (JOIN) |
 
 ## API Özeti
 
 | Uç nokta | Açıklama |
 | --- | --- |
 | `/api/companies`, `/api/skills`, `/api/roles`, `/api/internships` | CRUD + filtreler (`q`, `sector_id`, `city`, `company_size`, `category`, `seniority_target`, `student_id`, `company_id`, `role_id`, `status`, `work_mode`) |
+| `GET /api/explore/meta`, `/student-skills`, `/role-skills`, `/internship-skills` | Çoklu tablo (JOIN) sorguları ve gelişmiş filtreleme uç noktaları |
 | `GET /api/reports/options` | Arayüz seçim kutuları (öğrenci, sektör, pozisyon) |
 | `GET /api/reports/skill-gap?student_id=&role_id=` (veya `sector_id=`) | Yetkinlik boşluğu analizi: eşleşen / seviye eksiği / tamamen eksik |
 | `GET /api/reports/top-skills` | En çok talep edilen yetkinlikler |
 | `GET /api/reports/student-gaps` | Öğrenci yetkinlik boşlukları ve hazırlık özeti |
 
 Hatalar Türkçe `{ "error": "..." }` gövdesiyle döner.
+
+## Demo Bilgisi ve Ekran Görüntüleri
+
+- **Yerel Demo Adresi:** `http://localhost:5173` (Backend API: `http://localhost:3000/api/health`)
+- **Örnek Veriler:** Tamamen sentetik/anonim kayıtlar (`src/db/seed.sql` — 6 öğrenci, 5 sektör, 6 sentetik firma, 8 pozisyon, 20 yetkinlik, 6 staj)
+- **Ekran Görüntüleri:** Final sunumu (`presentation/`) aşamasında eklenecektir.
 
 ## Bilinen Eksikler
 

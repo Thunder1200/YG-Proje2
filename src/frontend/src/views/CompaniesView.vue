@@ -66,7 +66,7 @@ async function remove(c) {
     <div class="row" style="margin-bottom:12px">
       <label>Ara <input v-model="filters.q" @input="load" placeholder="firma adı" /></label>
       <label>Sektör <select v-model="filters.sector_id" @change="load"><option value="">Tümü</option><option v-for="s in sectors" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-      <label>Şehir <input v-model="filters.city" @input="load" placeholder="tam şehir adı" /></label>
+      <label>Şehir <input v-model="filters.city" @input="load" placeholder="şehir adı" /></label>
       <label>Ölçek <select v-model="filters.company_size" @change="load"><option value="">Tümü</option><option v-for="(t, k) in SIZES" :key="k" :value="k">{{ t }}</option></select></label>
     </div>
     <table>

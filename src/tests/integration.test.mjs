@@ -205,6 +205,29 @@ try {
     assert.equal(badCat.status, 400);
     return `top-skills: ${topAll.json.data.items.length} kayıt, student-gaps: ${gaps.json.data.student_readiness.length} öğrenci`;
   });
+
+  // E2E-07: Çoklu tablo (JOIN) sorgu ve filtreleme uç noktaları (/api/explore/*)
+  await scenario('E2E-07', 'Çoklu tablo JOIN filtreleme uç noktaları (/api/explore/*)', async () => {
+    const meta = await req('GET', '/api/explore/meta');
+    assert.equal(meta.status, 200);
+    assert.ok(meta.json.data.sectors.length >= 4 && meta.json.data.skills.length >= 10);
+
+    const roleSkills = await req('GET', '/api/explore/role-skills?sector_id=1&importance=must_have&min_level=3');
+    assert.equal(roleSkills.status, 200);
+    assert.ok(roleSkills.json.count > 0);
+
+    const studentSkills = await req('GET', '/api/explore/student-skills?category=technical&min_level=3');
+    assert.equal(studentSkills.status, 200);
+    assert.ok(studentSkills.json.count > 0);
+
+    const internshipSkills = await req('GET', '/api/explore/internship-skills?company_id=1&min_level=3');
+    assert.equal(internshipSkills.status, 200);
+    assert.ok(internshipSkills.json.count > 0);
+
+    const badLevel = await req('GET', '/api/explore/role-skills?min_level=9');
+    assert.equal(badLevel.status, 400);
+    return `role-skills=${roleSkills.json.count}, student-skills=${studentSkills.json.count}, internship-skills=${internshipSkills.json.count}`;
+  });
 } finally {
   server.close();
   await pool.end();

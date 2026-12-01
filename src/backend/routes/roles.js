@@ -76,7 +76,7 @@ router.put('/:id', async (req, res, next) => {
       payload.description = String(payload.description).trim();
     }
     if (payload.seniority_target !== undefined) {
-      payload.seniority_target = String(payload.seniority_target).trim();
+      payload.seniority_target = requireText(payload.seniority_target, 'seniority_target');
     }
 
     const hasUpdatableField = ['sector_id', 'title', 'description', 'seniority_target'].some(

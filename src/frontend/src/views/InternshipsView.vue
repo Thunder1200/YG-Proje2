@@ -1,20 +1,68 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
 import { WORK_MODES, STATUSES, label, fmtDate, inputDate } from '../lib.js';
+
+const props = defineProps({ mode: { type: String, default: 'student' } }); // student | all
 
 const items = ref([]);
 const students = ref([]);
 const roles = ref([]);
 const companies = ref([]);
-const filters = reactive({ student_id: localStorage.getItem('studentId') || '', company_id: '', role_id: '', status: '', work_mode: '' });
-const empty = () => ({ id: null, student_id: filters.student_id, company_id: '', role_id: '', start_date: '', end_date: '', work_mode: 'onsite', status: 'planned', overall_rating: '', summary: '' });
+const filters = reactive({
+  student_id: props.mode === 'all' ? '' : (localStorage.getItem('studentId') || ''),
+  company_id: '',
+  role_id: '',
+  status: '',
+  work_mode: '',
+});
+const empty = () => ({
+  id: null,
+  student_id: filters.student_id,
+  company_id: '',
+  role_id: '',
+  start_date: '',
+  end_date: '',
+  work_mode: 'onsite',
+  status: 'planned',
+  overall_rating: '',
+  summary: '',
+});
 const form = reactive(empty());
 const errors = reactive({});
 
+// Seçilen firmanın sektörüne ait pozisyonları filtrele (P2-02 kuralı)
+const availableRoles = computed(() => {
+  if (!form.company_id) return roles.value;
+  const comp = companies.value.find((c) => Number(c.id) === Number(form.company_id));
+  if (!comp) return roles.value;
+  return roles.value.filter((r) => Number(r.sector_id) === Number(comp.sector_id));
+});
+
+watch(
+  () => form.company_id,
+  () => {
+    if (form.role_id && !availableRoles.value.some((r) => Number(r.id) === Number(form.role_id))) {
+      form.role_id = '';
+    }
+  }
+);
+
+watch(
+  () => props.mode,
+  (m) => {
+    filters.student_id = m === 'all' ? '' : (localStorage.getItem('studentId') || '');
+    if (!form.id) form.student_id = filters.student_id;
+    load();
+  }
+);
+
 async function load() {
-  if (filters.student_id) localStorage.setItem('studentId', filters.student_id);
+  if (props.mode === 'student') {
+    if (filters.student_id) localStorage.setItem('studentId', filters.student_id);
+    else localStorage.removeItem('studentId');
+  }
   try { items.value = (await api.get('/api/internships', filters)).data; } catch (e) { notifyError(e); }
 }
 onMounted(async () => {
@@ -29,11 +77,18 @@ onMounted(async () => {
 function validate() {
   errors.student_id = form.student_id ? '' : 'Öğrenci seçiniz.';
   errors.company_id = form.company_id ? '' : 'Firma seçiniz.';
+  errors.role_id = form.role_id ? '' : 'Pozisyon seçiniz.';
   errors.start_date = form.start_date ? '' : 'Başlangıç tarihi zorunludur.';
-  errors.end_date = form.end_date && form.end_date < form.start_date ? 'Bitiş tarihi başlangıçtan önce olamaz.' : '';
+  if (form.status === 'completed' && !form.end_date) {
+    errors.end_date = 'Tamamlanan staj için bitiş tarihi zorunludur.';
+  } else if (form.end_date && form.end_date < form.start_date) {
+    errors.end_date = 'Bitiş tarihi başlangıçtan önce olamaz.';
+  } else {
+    errors.end_date = '';
+  }
   const r = form.overall_rating;
   errors.overall_rating = r === '' || r === null || (Number.isInteger(+r) && +r >= 1 && +r <= 5) ? '' : 'Puan 1-5 arasında olmalıdır.';
-  return !errors.student_id && !errors.company_id && !errors.start_date && !errors.end_date && !errors.overall_rating;
+  return !errors.student_id && !errors.company_id && !errors.role_id && !errors.start_date && !errors.end_date && !errors.overall_rating;
 }
 function edit(i) {
   Object.assign(form, {
@@ -48,9 +103,9 @@ async function save() {
   if (!validate()) return;
   try {
     const body = {
-      student_id: +form.student_id, company_id: +form.company_id, role_id: form.role_id ? +form.role_id : null,
+      student_id: +form.student_id, company_id: +form.company_id, role_id: +form.role_id,
       start_date: form.start_date, end_date: form.end_date || null, work_mode: form.work_mode, status: form.status,
-      overall_rating: form.overall_rating === '' ? null : +form.overall_rating, summary: form.summary || null,
+      overall_rating: form.overall_rating === '' ? null : +form.overall_rating, summary: form.summary.trim() || null,
     };
     if (form.id) await api.put(`/api/internships/${form.id}`, body); else await api.post('/api/internships', body);
     notify(form.id ? 'Staj kaydı güncellendi.' : 'Staj kaydı eklendi.');
@@ -64,7 +119,7 @@ async function remove(i) {
 </script>
 
 <template>
-  <h2 class="page">Staj Kayıtları</h2>
+  <h2 class="page">{{ props.mode === 'all' ? 'Tüm Staj Kayıtları' : 'Staj Kayıtlarım' }}</h2>
   <p class="sub">Öğrencilerin staj kayıtlarını yönetin ve filtreleyin.</p>
 
   <div class="card">
@@ -76,7 +131,9 @@ async function remove(i) {
       <label>Firma
         <select v-model="form.company_id" :class="{ invalid: errors.company_id }"><option value="">Seçiniz</option><option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option></select>
         <span class="field-error">{{ errors.company_id }}</span></label>
-      <label>Pozisyon <select v-model="form.role_id"><option value="">Belirtilmedi</option><option v-for="r in roles" :key="r.id" :value="r.id">{{ r.title }}</option></select></label>
+      <label>Pozisyon
+        <select v-model="form.role_id" :class="{ invalid: errors.role_id }"><option value="">Seçiniz</option><option v-for="r in availableRoles" :key="r.id" :value="r.id">{{ r.title }}</option></select>
+        <span class="field-error">{{ errors.role_id }}</span></label>
       <label>Başlangıç <input v-model="form.start_date" type="date" :class="{ invalid: errors.start_date }" /><span class="field-error">{{ errors.start_date }}</span></label>
       <label>Bitiş <input v-model="form.end_date" type="date" :class="{ invalid: errors.end_date }" /><span class="field-error">{{ errors.end_date }}</span></label>
       <label>Çalışma şekli <select v-model="form.work_mode"><option v-for="(t, k) in WORK_MODES" :key="k" :value="k">{{ t }}</option></select></label>

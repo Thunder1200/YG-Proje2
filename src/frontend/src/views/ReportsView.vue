@@ -19,7 +19,8 @@ onMounted(async () => {
   try { sectors.value = (await api.get('/api/reports/options')).data.sectors; } catch (e) { notifyError(e); }
   load();
 });
-const prio = { high: 'bad', medium: 'warn', low: 'ok' };
+const prio = { critical: 'bad', high: 'warn', balanced: 'ok' };
+const prioLabels = { critical: 'Kritik', high: 'Yüksek', balanced: 'Dengeli' };
 </script>
 
 <template>
@@ -43,7 +44,7 @@ const prio = { high: 'bad', medium: 'warn', low: 'ok' };
           <td>{{ i + 1 }}</td><td>{{ t.skill_name }}</td><td>{{ label(CATEGORIES, t.category) }}</td>
           <td><div class="row" style="align-items:center;flex-wrap:nowrap"><div class="bar" style="width:100px"><span :style="{ width: t.role_demand_pct + '%' }"></span></div>{{ t.role_demand_count }} (%{{ t.role_demand_pct }})</div></td>
           <td>{{ t.avg_required_level }}</td><td>{{ t.proficient_student_count }}/{{ t.student_count }} (%{{ t.student_coverage_pct }})</td>
-          <td><span :class="['badge', prio[t.priority_status]]">{{ t.priority_status }}</span></td>
+          <td><span :class="['badge', prio[t.priority_status]]">{{ label(prioLabels, t.priority_status) }}</span></td>
         </tr>
         <tr v-if="!top.items.length"><td colspan="7" class="empty">Veri yok.</td></tr>
       </tbody>
@@ -74,9 +75,10 @@ const prio = { high: 'bad', medium: 'warn', low: 'ok' };
           <tr v-for="s in gaps.student_readiness" :key="s.student_id">
             <td>{{ s.full_name }}</td><td>{{ s.department }}</td>
             <td><div class="bar"><span :style="{ width: s.avg_readiness_pct + '%' }"></span></div>%{{ s.avg_readiness_pct }}</td>
-            <td>{{ s.best_fit_role?.role_title }} (%{{ s.best_fit_role?.readiness_pct }})</td>
+            <td>{{ s.best_fit_role ? `${s.best_fit_role.role_title} (%${s.best_fit_role.readiness_pct})` : '-' }}</td>
             <td>{{ s.best_fit_role?.priority_gaps?.join(', ') || '-' }}</td>
           </tr>
+          <tr v-if="!gaps.student_readiness.length"><td colspan="5" class="empty">Veri yok.</td></tr>
         </tbody>
       </table>
     </div>
