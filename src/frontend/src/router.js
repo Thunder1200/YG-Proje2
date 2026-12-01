@@ -5,6 +5,7 @@ import SkillsView from './views/SkillsView.vue';
 import CompaniesView from './views/CompaniesView.vue';
 import GapView from './views/GapView.vue';
 import ReportsView from './views/ReportsView.vue';
+import ExploreView from './views/ExploreView.vue';
 
 export default createRouter({
   history: createWebHistory(),
@@ -21,5 +22,7 @@ export default createRouter({
     // Staj koordinatörü
     { path: '/koordinator/raporlar', component: ReportsView },
     { path: '/koordinator/stajlar', component: InternshipsView },
+    // Çoklu tablo sorgu & filtreleme (JOIN)
+    { path: '/kesfet/sorgular', component: ExploreView },
   ],
 });

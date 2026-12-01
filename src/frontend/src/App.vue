@@ -17,6 +17,7 @@ import { toastState } from './toast.js';
       <h2>Staj Koordinatörü</h2>
       <router-link to="/koordinator/raporlar">Raporlar</router-link>
       <router-link to="/koordinator/stajlar">Tüm Stajlar</router-link>
+      <router-link to="/kesfet/sorgular">Çoklu Filtreleme (JOIN)</router-link>
     </nav>
     <main><router-view /></main>
     <div v-if="toastState.message" :class="['toast', toastState.type]">{{ toastState.message }}</div>
