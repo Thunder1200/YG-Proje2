@@ -40,38 +40,66 @@ async function remove(s) {
 </script>
 
 <template>
-  <h2 class="page">Yetkinlik Sözlüğü</h2>
-  <p class="sub">Sistemde kullanılan teknoloji ve yetkinlikleri tanımlayın.</p>
+  <div class="page-header">
+    <h2 class="page">Yetkinlik Sözlüğü</h2>
+    <p class="sub">Sistemde kullanılan teknoloji ve yetkinlikleri tanımlayın.</p>
+  </div>
 
   <div class="card">
     <h3>{{ form.id ? 'Yetkinliği Düzenle' : 'Yeni Yetkinlik' }}</h3>
-    <form class="row" @submit.prevent="save" novalidate>
-      <label>Ad <input v-model="form.name" :class="{ invalid: errors.name }" /><span class="field-error">{{ errors.name }}</span></label>
+    <form class="form-grid" @submit.prevent="save" novalidate>
+      <label>Ad <input v-model="form.name" :class="{ invalid: errors.name }" placeholder="Örn. TypeScript" /><span class="field-error">{{ errors.name }}</span></label>
       <label>Kategori
         <select v-model="form.category" :class="{ invalid: errors.category }"><option v-for="(t, k) in CATEGORIES" :key="k" :value="k">{{ t }}</option></select>
         <span class="field-error">{{ errors.category }}</span></label>
-      <label style="flex:1">Açıklama <input v-model="form.description" /></label>
-      <button type="submit">{{ form.id ? 'Güncelle' : 'Ekle' }}</button>
-      <button v-if="form.id" type="button" class="secondary" @click="reset">Vazgeç</button>
+      <label class="span-2">Açıklama <input v-model="form.description" placeholder="Kısa yetkinlik açıklaması..." /></label>
+      <div class="form-actions">
+        <button type="submit">{{ form.id ? 'Güncelle' : 'Ekle' }}</button>
+        <button v-if="form.id" type="button" class="secondary" @click="reset">Vazgeç</button>
+      </div>
     </form>
   </div>
 
   <div class="card">
-    <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="filters.q" @input="debouncedLoad" placeholder="yetkinlik adı" /></label>
+    <div class="filter-bar">
+      <label>Ara <input v-model="filters.q" @input="debouncedLoad" placeholder="Yetkinlik adı..." /></label>
       <label>Kategori
         <select v-model="filters.category" @change="load"><option value="">Tümü</option><option v-for="(t, k) in CATEGORIES" :key="k" :value="k">{{ t }}</option></select>
       </label>
     </div>
-    <table>
-      <thead><tr><th>Ad</th><th>Kategori</th><th>Açıklama</th><th></th></tr></thead>
-      <tbody>
-        <tr v-for="s in items" :key="s.id">
-          <td>{{ s.name }}</td><td><span class="badge">{{ label(CATEGORIES, s.category) }}</span></td><td>{{ s.description }}</td>
-          <td class="actions"><button class="secondary" @click="edit(s)">Düzenle</button><button class="danger" @click="remove(s)">Sil</button></td>
-        </tr>
-        <tr v-if="!items.length"><td colspan="4" class="empty">Kayıt bulunamadı.</td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Yetkinlik</th>
+            <th class="center">Kategori</th>
+            <th>Açıklama</th>
+            <th class="col-actions">İşlemler</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in items" :key="s.id">
+            <td class="cell-title">{{ s.name }}</td>
+            <td class="center"><span class="badge">{{ label(CATEGORIES, s.category) }}</span></td>
+            <td>{{ s.description || '-' }}</td>
+            <td class="actions">
+              <div class="action-group">
+                <button class="secondary btn-sm" @click="edit(s)">Düzenle</button>
+                <button class="danger btn-sm" @click="remove(s)">Sil</button>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="!items.length">
+            <td colspan="4">
+              <div class="empty-state">
+                <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                <span class="empty-title">Yetkinlik kaydı bulunamadı</span>
+                <span class="empty-desc">Farklı bir kategori seçebilir veya yeni yetkinlik ekleyebilirsiniz.</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>

@@ -119,12 +119,14 @@ async function remove(i) {
 </script>
 
 <template>
-  <h2 class="page">{{ props.mode === 'all' ? 'Tüm Staj Kayıtları' : 'Staj Kayıtlarım' }}</h2>
-  <p class="sub">Öğrencilerin staj kayıtlarını yönetin ve filtreleyin.</p>
+  <div class="page-header">
+    <h2 class="page">{{ props.mode === 'all' ? 'Tüm Staj Kayıtları' : 'Staj Kayıtlarım' }}</h2>
+    <p class="sub">Öğrencilerin staj kayıtlarını yönetin ve filtreleyin.</p>
+  </div>
 
   <div class="card">
     <h3>{{ form.id ? 'Staj Kaydını Düzenle' : 'Yeni Staj Kaydı' }}</h3>
-    <form class="row" @submit.prevent="save" novalidate>
+    <form class="form-grid" @submit.prevent="save" novalidate>
       <label>Öğrenci
         <select v-model="form.student_id" :class="{ invalid: errors.student_id }"><option value="">Seçiniz</option><option v-for="s in students" :key="s.id" :value="s.id">{{ s.full_name }}</option></select>
         <span class="field-error">{{ errors.student_id }}</span></label>
@@ -138,33 +140,75 @@ async function remove(i) {
       <label>Bitiş <input v-model="form.end_date" type="date" :class="{ invalid: errors.end_date }" /><span class="field-error">{{ errors.end_date }}</span></label>
       <label>Çalışma şekli <select v-model="form.work_mode"><option v-for="(t, k) in WORK_MODES" :key="k" :value="k">{{ t }}</option></select></label>
       <label>Durum <select v-model="form.status"><option v-for="(t, k) in STATUSES" :key="k" :value="k">{{ t }}</option></select></label>
-      <label>Puan (1-5) <input v-model="form.overall_rating" type="number" min="1" max="5" style="min-width:80px" :class="{ invalid: errors.overall_rating }" /><span class="field-error">{{ errors.overall_rating }}</span></label>
-      <label style="flex:1">Özet <input v-model="form.summary" /></label>
-      <button type="submit">{{ form.id ? 'Güncelle' : 'Ekle' }}</button>
-      <button v-if="form.id" type="button" class="secondary" @click="reset">Vazgeç</button>
+      <label>Puan (1–5) <input v-model="form.overall_rating" type="number" min="1" max="5" placeholder="Opsiyonel" :class="{ invalid: errors.overall_rating }" /><span class="field-error">{{ errors.overall_rating }}</span></label>
+      <label class="span-2">Özet <input v-model="form.summary" placeholder="Kısa staj değerlendirmesi (opsiyonel)..." /></label>
+      <div class="form-actions">
+        <button type="submit">{{ form.id ? 'Güncelle' : 'Ekle' }}</button>
+        <button v-if="form.id" type="button" class="secondary" @click="reset">Vazgeç</button>
+      </div>
     </form>
   </div>
 
   <div class="card">
-    <div class="row" style="margin-bottom:12px">
+    <div class="filter-bar">
       <label>Öğrenci <select v-model="filters.student_id" @change="load"><option value="">Tümü</option><option v-for="s in students" :key="s.id" :value="s.id">{{ s.full_name }}</option></select></label>
       <label>Firma <select v-model="filters.company_id" @change="load"><option value="">Tümü</option><option v-for="c in companies" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
       <label>Pozisyon <select v-model="filters.role_id" @change="load"><option value="">Tümü</option><option v-for="r in roles" :key="r.id" :value="r.id">{{ r.title }}</option></select></label>
       <label>Durum <select v-model="filters.status" @change="load"><option value="">Tümü</option><option v-for="(t, k) in STATUSES" :key="k" :value="k">{{ t }}</option></select></label>
       <label>Çalışma şekli <select v-model="filters.work_mode" @change="load"><option value="">Tümü</option><option v-for="(t, k) in WORK_MODES" :key="k" :value="k">{{ t }}</option></select></label>
     </div>
-    <table>
-      <thead><tr><th>Öğrenci</th><th>Firma / Pozisyon</th><th>Tarih</th><th>Şekil</th><th>Durum</th><th>Puan</th><th></th></tr></thead>
-      <tbody>
-        <tr v-for="i in items" :key="i.id">
-          <td>{{ i.student_name }}</td>
-          <td>{{ i.company_name }}<div style="font-size:12px;color:var(--muted)">{{ i.role_title || '-' }}</div></td>
-          <td>{{ fmtDate(i.start_date) }} – {{ fmtDate(i.end_date) }}</td>
-          <td>{{ label(WORK_MODES, i.work_mode) }}</td><td><span class="badge">{{ label(STATUSES, i.status) }}</span></td><td>{{ i.overall_rating ?? '-' }}</td>
-          <td class="actions"><button class="secondary" @click="edit(i)">Düzenle</button><button class="danger" @click="remove(i)">Sil</button></td>
-        </tr>
-        <tr v-if="!items.length"><td colspan="7" class="empty">Kayıt bulunamadı.</td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Öğrenci</th>
+            <th>Firma / Pozisyon</th>
+            <th>Tarih Aralığı</th>
+            <th class="center">Çalışma</th>
+            <th class="center">Durum</th>
+            <th class="num">Puan</th>
+            <th class="col-actions">İşlemler</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="i in items" :key="i.id">
+            <td class="cell-title">{{ i.student_name }}</td>
+            <td>
+              <div class="cell-title">{{ i.company_name }}</div>
+              <div class="cell-sub">{{ i.role_title || '-' }}</div>
+            </td>
+            <td style="white-space:nowrap;font-variant-numeric:tabular-nums">{{ fmtDate(i.start_date) }} – {{ fmtDate(i.end_date) }}</td>
+            <td class="center"><span class="badge neutral">{{ label(WORK_MODES, i.work_mode) }}</span></td>
+            <td class="center">
+              <span :class="['badge', i.status === 'completed' ? 'ok' : i.status === 'ongoing' ? 'warn' : '']">
+                {{ label(STATUSES, i.status) }}
+              </span>
+            </td>
+            <td class="num">
+              <div v-if="i.overall_rating" class="level-meter">
+                <span class="level-track"><span :class="['level-fill', i.overall_rating >= 4 ? 'ok' : i.overall_rating <= 2 ? 'warn' : '']" :style="{ width: (i.overall_rating * 20) + '%' }"></span></span>
+                <span>{{ i.overall_rating }} / 5</span>
+              </div>
+              <span v-else>-</span>
+            </td>
+            <td class="actions">
+              <div class="action-group">
+                <button class="secondary btn-sm" @click="edit(i)">Düzenle</button>
+                <button class="danger btn-sm" @click="remove(i)">Sil</button>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="!items.length">
+            <td colspan="7">
+              <div class="empty-state">
+                <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                <span class="empty-title">Staj kaydı bulunamadı</span>
+                <span class="empty-desc">Filtreleri temizleyebilir veya yukarıdan yeni staj kaydı ekleyebilirsiniz.</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>

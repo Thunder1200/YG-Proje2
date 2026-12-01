@@ -112,10 +112,12 @@ onMounted(async () => {
 </script>
 
 <template>
-  <h2 class="page">Çoklu Tablo Sorguları ve Filtreleme (JOIN)</h2>
-  <p class="sub">
-    İlişkili tabloları birleştiren çoklu JOIN görünümleri üzerinden sektör, firma, teknoloji/yetkinlik ve düzeye göre filtreleme yapın.
-  </p>
+  <div class="page-header">
+    <h2 class="page">Çoklu Tablo Sorguları ve Filtreleme (JOIN)</h2>
+    <p class="sub">
+      İlişkili tabloları birleştiren çoklu JOIN görünümleri üzerinden sektör, firma, teknoloji/yetkinlik ve düzeye göre filtreleme yapın.
+    </p>
+  </div>
 
   <div class="tabs">
     <button
@@ -140,8 +142,8 @@ onMounted(async () => {
 
   <!-- SEKME 1: SEKTÖR - POZİSYON - YETKİNLİK -->
   <div v-if="activeTab === 'role-skills'" class="card">
-    <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="roleFilters.q" @input="debouncedLoadRoleSkills" placeholder="pozisyon, yetkinlik..." /></label>
+    <div class="filter-bar">
+      <label>Ara <input v-model="roleFilters.q" @input="debouncedLoadRoleSkills" placeholder="Pozisyon, yetkinlik..." /></label>
       <label>Sektör
         <select v-model="roleFilters.sector_id" @change="loadRoleSkills">
           <option value="">Tümü</option>
@@ -178,49 +180,70 @@ onMounted(async () => {
           <option v-for="lvl in [1, 2, 3, 4, 5]" :key="lvl" :value="lvl">{{ lvl }}+</option>
         </select>
       </label>
-      <button type="button" class="secondary" @click="resetFilters(roleFilters, loadRoleSkills)">Sıfırla</button>
+      <div class="filter-actions">
+        <button type="button" class="secondary" @click="resetFilters(roleFilters, loadRoleSkills)">Sıfırla</button>
+      </div>
     </div>
 
-    <p class="sub" style="margin-bottom:8px">
-      {{ loading ? 'Yükleniyor...' : `Toplam ${roleRows.length} kayıt (sectors ⋈ career_roles ⋈ role_skills ⋈ skills)` }}
-    </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Sektör</th>
-          <th>Pozisyon</th>
-          <th>Kıdem</th>
-          <th>Yetkinlik</th>
-          <th>Kategori</th>
-          <th>Beklenen Düzey</th>
-          <th>Önem</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in roleRows" :key="`${r.role_id}-${r.skill_id}`">
-          <td><span class="badge">{{ r.sector_name }}</span></td>
-          <td>{{ r.role_title }}</td>
-          <td>{{ label(SENIORITY, r.seniority_target) }}</td>
-          <td><strong>{{ r.skill_name }}</strong></td>
-          <td>{{ label(CATEGORIES, r.category) }}</td>
-          <td>{{ r.required_level }} / 5</td>
-          <td>
-            <span :class="['badge', r.importance === 'must_have' ? 'warn' : '']">
-              {{ label(IMPORTANCE, r.importance) }}
-            </span>
-          </td>
-        </tr>
-        <tr v-if="!loading && !roleRows.length">
-          <td colspan="7" class="empty">Seçilen filtrelere uygun kayıt bulunamadı.</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="card-meta">
+      <p class="sub">
+        {{ loading ? 'Yükleniyor...' : `Toplam ${roleRows.length} kayıt` }}
+      </p>
+      <span class="badge neutral">sectors ⋈ career_roles ⋈ role_skills ⋈ skills</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Sektör</th>
+            <th>Pozisyon</th>
+            <th class="center">Kıdem</th>
+            <th>Yetkinlik</th>
+            <th class="center">Kategori</th>
+            <th class="num">Beklenen Düzey</th>
+            <th class="center">Önem</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in roleRows" :key="`${r.role_id}-${r.skill_id}`">
+            <td><span class="badge">{{ r.sector_name }}</span></td>
+            <td class="cell-title">{{ r.role_title }}</td>
+            <td class="center"><span class="badge neutral">{{ label(SENIORITY, r.seniority_target) }}</span></td>
+            <td class="cell-title">{{ r.skill_name }}</td>
+            <td class="center"><span class="badge neutral">{{ label(CATEGORIES, r.category) }}</span></td>
+            <td class="num">
+              <div class="level-meter">
+                <span class="level-track"><span class="level-fill" :style="{ width: (r.required_level * 20) + '%' }"></span></span>
+                <span>{{ r.required_level }} / 5</span>
+              </div>
+            </td>
+            <td class="center">
+              <span :class="['badge', r.importance === 'must_have' ? 'warn' : 'neutral']">
+                {{ label(IMPORTANCE, r.importance) }}
+              </span>
+            </td>
+          </tr>
+          <tr v-if="loading">
+            <td colspan="7"><div class="skeleton-row"><div class="skeleton-line" style="width:72%"></div><div class="skeleton-line" style="width:48%"></div></div></td>
+          </tr>
+          <tr v-if="!loading && !roleRows.length">
+            <td colspan="7">
+              <div class="empty-state">
+                <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                <span class="empty-title">Eşleşen kayıt bulunamadı</span>
+                <span class="empty-desc">Filtreleri gevşeterek veya sıfırlayarak tekrar deneyin.</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- SEKME 2: ÖĞRENCİ - YETKİNLİK -->
   <div v-else-if="activeTab === 'student-skills'" class="card">
-    <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="studentFilters.q" @input="debouncedLoadStudentSkills" placeholder="öğrenci, yetkinlik..." /></label>
+    <div class="filter-bar">
+      <label>Ara <input v-model="studentFilters.q" @input="debouncedLoadStudentSkills" placeholder="Öğrenci, yetkinlik..." /></label>
       <label>Bölüm
         <select v-model="studentFilters.department" @change="loadStudentSkills">
           <option value="">Tümü</option>
@@ -251,49 +274,66 @@ onMounted(async () => {
           <option v-for="lvl in [1, 2, 3, 4, 5]" :key="lvl" :value="lvl">{{ lvl }}+</option>
         </select>
       </label>
-      <button type="button" class="secondary" @click="resetFilters(studentFilters, loadStudentSkills)">Sıfırla</button>
+      <div class="filter-actions">
+        <button type="button" class="secondary" @click="resetFilters(studentFilters, loadStudentSkills)">Sıfırla</button>
+      </div>
     </div>
 
-    <p class="sub" style="margin-bottom:8px">
-      {{ loading ? 'Yükleniyor...' : `Toplam ${studentRows.length} kayıt (users ⋈ student_skills ⋈ skills)` }}
-    </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Öğrenci</th>
-          <th>Bölüm</th>
-          <th>Sınıf</th>
-          <th>Yetkinlik</th>
-          <th>Kategori</th>
-          <th>Düzey</th>
-          <th>Kazanım</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in studentRows" :key="`${r.student_id}-${r.skill_id}`">
-          <td><strong>{{ r.student_name }}</strong></td>
-          <td>{{ r.department || '-' }}</td>
-          <td>{{ r.grade_level ? `${r.grade_level}. Sınıf` : '-' }}</td>
-          <td>{{ r.skill_name }}</td>
-          <td><span class="badge">{{ label(CATEGORIES, r.category) }}</span></td>
-          <td>
-            <span :class="['badge', r.proficiency_level >= 4 ? 'ok' : r.proficiency_level <= 2 ? 'warn' : '']">
-              {{ r.proficiency_level }} / 5
-            </span>
-          </td>
-          <td>{{ label(ACQUIRED_VIA, r.acquired_via) }}</td>
-        </tr>
-        <tr v-if="!loading && !studentRows.length">
-          <td colspan="7" class="empty">Seçilen filtrelere uygun kayıt bulunamadı.</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="card-meta">
+      <p class="sub">
+        {{ loading ? 'Yükleniyor...' : `Toplam ${studentRows.length} kayıt` }}
+      </p>
+      <span class="badge neutral">users ⋈ student_skills ⋈ skills</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Öğrenci</th>
+            <th>Bölüm</th>
+            <th class="center">Sınıf</th>
+            <th>Yetkinlik</th>
+            <th class="center">Kategori</th>
+            <th class="center">Düzey</th>
+            <th class="center">Kazanım</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in studentRows" :key="`${r.student_id}-${r.skill_id}`">
+            <td class="cell-title">{{ r.student_name }}</td>
+            <td>{{ r.department || '-' }}</td>
+            <td class="center">{{ r.grade_level ? `${r.grade_level}. Sınıf` : '-' }}</td>
+            <td class="cell-title">{{ r.skill_name }}</td>
+            <td class="center"><span class="badge neutral">{{ label(CATEGORIES, r.category) }}</span></td>
+            <td class="center">
+              <div class="level-meter">
+                <span class="level-track"><span :class="['level-fill', r.proficiency_level >= 4 ? 'ok' : r.proficiency_level <= 2 ? 'warn' : '']" :style="{ width: (r.proficiency_level * 20) + '%' }"></span></span>
+                <span>{{ r.proficiency_level }} / 5</span>
+              </div>
+            </td>
+            <td class="center"><span class="badge neutral">{{ label(ACQUIRED_VIA, r.acquired_via) }}</span></td>
+          </tr>
+          <tr v-if="loading">
+            <td colspan="7"><div class="skeleton-row"><div class="skeleton-line" style="width:72%"></div><div class="skeleton-line" style="width:48%"></div></div></td>
+          </tr>
+          <tr v-if="!loading && !studentRows.length">
+            <td colspan="7">
+              <div class="empty-state">
+                <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                <span class="empty-title">Eşleşen öğrenci yetkinliği bulunamadı</span>
+                <span class="empty-desc">Farklı bir kategori, düzey veya bölüm seçmeyi deneyin.</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 
   <!-- SEKME 3: FİRMA - STAJ - YETKİNLİK -->
   <div v-else class="card">
-    <div class="row" style="margin-bottom:12px">
-      <label>Ara <input v-model="internshipFilters.q" @input="debouncedLoadInternshipSkills" placeholder="firma, öğrenci, yetkinlik..." /></label>
+    <div class="filter-bar">
+      <label>Ara <input v-model="internshipFilters.q" @input="debouncedLoadInternshipSkills" placeholder="Firma, öğrenci, yetkinlik..." /></label>
       <label>Sektör
         <select v-model="internshipFilters.sector_id" @change="loadInternshipSkills">
           <option value="">Tümü</option>
@@ -336,45 +376,67 @@ onMounted(async () => {
           <option v-for="lvl in [1, 2, 3, 4, 5]" :key="lvl" :value="lvl">{{ lvl }}+</option>
         </select>
       </label>
-      <button type="button" class="secondary" @click="resetFilters(internshipFilters, loadInternshipSkills)">Sıfırla</button>
+      <div class="filter-actions">
+        <button type="button" class="secondary" @click="resetFilters(internshipFilters, loadInternshipSkills)">Sıfırla</button>
+      </div>
     </div>
 
-    <p class="sub" style="margin-bottom:8px">
-      {{ loading ? 'Yükleniyor...' : `Toplam ${internshipRows.length} kayıt (internships ⋈ users ⋈ companies ⋈ sectors ⟕ career_roles ⋈ internship_skills ⋈ skills)` }}
-    </p>
-    <table>
-      <thead>
-        <tr>
-          <th>Firma</th>
-          <th>Sektör</th>
-          <th>Pozisyon</th>
-          <th>Öğrenci</th>
-          <th>Çalışma / Durum</th>
-          <th>Yetkinlik</th>
-          <th>Kullanım Düzeyi</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in internshipRows" :key="`${r.internship_id}-${r.skill_id}`">
-          <td>
-            <strong>{{ r.company_name }}</strong>
-            <div style="color:var(--muted);font-size:12px">{{ r.company_city }}</div>
-          </td>
-          <td><span class="badge">{{ r.sector_name }}</span></td>
-          <td>{{ r.role_title || '-' }}</td>
-          <td>{{ r.student_name }}</td>
-          <td>{{ label(WORK_MODES, r.work_mode) }} · {{ label(STATUSES, r.status) }}</td>
-          <td><strong>{{ r.skill_name }}</strong></td>
-          <td>
-            <span :class="['badge', r.usage_level >= 4 ? 'ok' : '']">
-              {{ r.usage_level }} / 5
-            </span>
-          </td>
-        </tr>
-        <tr v-if="!loading && !internshipRows.length">
-          <td colspan="7" class="empty">Seçilen filtrelere uygun kayıt bulunamadı.</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="card-meta">
+      <p class="sub">
+        {{ loading ? 'Yükleniyor...' : `Toplam ${internshipRows.length} kayıt` }}
+      </p>
+      <span class="badge neutral">internships ⋈ users ⋈ companies ⋈ sectors ⟕ career_roles ⋈ internship_skills ⋈ skills</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Firma</th>
+            <th>Sektör</th>
+            <th>Pozisyon</th>
+            <th>Öğrenci</th>
+            <th class="center">Çalışma / Durum</th>
+            <th>Yetkinlik</th>
+            <th class="center">Kullanım</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in internshipRows" :key="`${r.internship_id}-${r.skill_id}`">
+            <td>
+              <div class="cell-title">{{ r.company_name }}</div>
+              <div class="cell-sub">{{ r.company_city }}</div>
+            </td>
+            <td><span class="badge">{{ r.sector_name }}</span></td>
+            <td>{{ r.role_title || '-' }}</td>
+            <td>{{ r.student_name }}</td>
+            <td class="center">
+              <span class="badge neutral">{{ label(WORK_MODES, r.work_mode) }}</span>
+              <span :class="['badge', r.status === 'completed' ? 'ok' : r.status === 'ongoing' ? 'warn' : '']" style="margin-left:4px">
+                {{ label(STATUSES, r.status) }}
+              </span>
+            </td>
+            <td class="cell-title">{{ r.skill_name }}</td>
+            <td class="center">
+              <div class="level-meter">
+                <span class="level-track"><span :class="['level-fill', r.usage_level >= 4 ? 'ok' : '']" :style="{ width: (r.usage_level * 20) + '%' }"></span></span>
+                <span>{{ r.usage_level }} / 5</span>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="loading">
+            <td colspan="7"><div class="skeleton-row"><div class="skeleton-line" style="width:72%"></div><div class="skeleton-line" style="width:48%"></div></div></td>
+          </tr>
+          <tr v-if="!loading && !internshipRows.length">
+            <td colspan="7">
+              <div class="empty-state">
+                <span class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
+                <span class="empty-title">Eşleşen staj yetkinliği bulunamadı</span>
+                <span class="empty-desc">Seçili filtreleri temizleyerek tüm kayıtları görebilirsiniz.</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
