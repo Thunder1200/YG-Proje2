@@ -99,7 +99,7 @@ CREATE TABLE role_skills (
     role_id         INTEGER     NOT NULL
                     REFERENCES career_roles(id) ON DELETE CASCADE,
     skill_id        INTEGER     NOT NULL
-                    REFERENCES skills(id) ON DELETE CASCADE,
+                    REFERENCES skills(id) ON DELETE RESTRICT,
     required_level  SMALLINT    NOT NULL
                     CHECK (required_level BETWEEN 1 AND 5),
     importance      VARCHAR(20) NOT NULL DEFAULT 'must_have'
@@ -114,7 +114,7 @@ CREATE TABLE student_skills (
     user_id             INTEGER     NOT NULL
                         REFERENCES users(id) ON DELETE CASCADE,
     skill_id            INTEGER     NOT NULL
-                        REFERENCES skills(id) ON DELETE CASCADE,
+                        REFERENCES skills(id) ON DELETE RESTRICT,
     proficiency_level   SMALLINT    NOT NULL
                         CHECK (proficiency_level BETWEEN 1 AND 5),
     acquired_via        VARCHAR(20) NOT NULL DEFAULT 'self_study'
@@ -159,7 +159,7 @@ CREATE TABLE internship_skills (
     internship_id   INTEGER  NOT NULL
                     REFERENCES internships(id) ON DELETE CASCADE,
     skill_id        INTEGER  NOT NULL
-                    REFERENCES skills(id) ON DELETE CASCADE,
+                    REFERENCES skills(id) ON DELETE RESTRICT,
     usage_level     SMALLINT NOT NULL
                     CHECK (usage_level BETWEEN 1 AND 5),
     PRIMARY KEY (internship_id, skill_id)

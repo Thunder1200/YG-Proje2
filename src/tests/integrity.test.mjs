@@ -58,6 +58,23 @@ const dbCases = [
     sql: `DELETE FROM career_roles WHERE id IN (SELECT role_id FROM internships WHERE role_id IS NOT NULL LIMIT 1)`,
     verify: `SELECT count(*)::int AS yetim FROM internships i WHERE i.role_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM career_roles r WHERE r.id = i.role_id)`,
     verifyExpect: 0 },
+  { id: 'DB-FK-15', type: 'FK', title: 'ON DELETE RESTRICT: role_skills kaydında kullanılan yetkinliği silme', expect: ['23503', '23001'],
+    sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
+          INSERT INTO role_skills (role_id, skill_id, required_level) SELECT x.id, s.id, 3 FROM career_roles x, skills s WHERE s.name = 'FK Test Yetkinlik' LIMIT 1;
+          DELETE FROM skills WHERE name = 'FK Test Yetkinlik'` },
+  { id: 'DB-FK-16', type: 'FK', title: 'ON DELETE RESTRICT: student_skills kaydında kullanılan yetkinliği silme', expect: ['23503', '23001'],
+    sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
+          INSERT INTO student_skills (user_id, skill_id, proficiency_level) SELECT x.id, s.id, 3 FROM users x, skills s WHERE s.name = 'FK Test Yetkinlik' LIMIT 1;
+          DELETE FROM skills WHERE name = 'FK Test Yetkinlik'` },
+  { id: 'DB-FK-17', type: 'FK', title: 'ON DELETE RESTRICT: internship_skills kaydında kullanılan yetkinliği silme', expect: ['23503', '23001'],
+    sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
+          INSERT INTO internship_skills (internship_id, skill_id, usage_level) SELECT x.id, s.id, 3 FROM internships x, skills s WHERE s.name = 'FK Test Yetkinlik' LIMIT 1;
+          DELETE FROM skills WHERE name = 'FK Test Yetkinlik'` },
+  { id: 'DB-FK-18', type: 'FK', title: 'Hiçbir kayıtta kullanılmayan yetkinliği silme (pozitif)', expect: 'OK',
+    sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
+          DELETE FROM skills WHERE name = 'FK Test Yetkinlik'`,
+    verify: `SELECT count(*)::int AS kalan FROM skills WHERE name = 'FK Test Yetkinlik'`,
+    verifyExpect: 0 },
 
   // --- NOT NULL ---
   { id: 'DB-NN-01', type: 'NOT NULL', title: 'Tüm zorunlu alanlar dolu kullanıcı (pozitif)', expect: 'OK',
@@ -176,6 +193,8 @@ const apiCases = [
     body: { sector_id: 999, title: 'Hayalet Rol' }, expectStatus: 400 },
   { id: 'API-04', type: 'FK', title: 'DELETE /api/companies/:id — stajı olan firma', method: 'DELETE', path: '/api/companies/@companyWithInternship',
     expectStatus: 409 },
+  { id: 'API-21', type: 'FK', title: 'DELETE /api/skills/:id — kullanılan yetkinlik', method: 'DELETE', path: '/api/skills/@usedSkillId',
+    expectStatus: 409 },
   { id: 'API-05', type: 'NOT NULL', title: 'POST /api/companies — name eksik', method: 'POST', path: '/api/companies',
     body: { sector_id: 1, city: 'Ankara', company_size: 'small' }, expectStatus: 400 },
   { id: 'API-06', type: 'NOT NULL', title: 'POST /api/skills — category eksik', method: 'POST', path: '/api/skills',
@@ -235,11 +254,13 @@ async function resolveRefs() {
   const q = async (sql) => (await pool.query(sql)).rows[0];
   const company = await q(`SELECT company_id AS id FROM internships LIMIT 1`);
   const skill = await q(`SELECT name FROM skills LIMIT 1`);
+  const usedSkill = await q(`SELECT skill_id AS id FROM role_skills LIMIT 1`);
   const comp = await q(`SELECT name FROM companies LIMIT 1`);
   const role = await q(`SELECT sector_id, title FROM career_roles LIMIT 1`);
   return {
     '@companyWithInternship': company.id,
     '@existingSkillName': skill.name,
+    '@usedSkillId': usedSkill.id,
     '@existingCompanyName': comp.name,
     '@existingRoleSector': role.sector_id,
     '@existingRoleTitle': role.title,
