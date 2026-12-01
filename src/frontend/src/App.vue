@@ -10,11 +10,11 @@ import { toastState } from './toast.js';
       <router-link to="/ogrenci/kiyasla">Pozisyonla Kıyasla</router-link>
       <router-link to="/ogrenci/pozisyonlar">Pozisyonları Keşfet</router-link>
       <router-link to="/ogrenci/stajlar">Staj Kayıtlarım</router-link>
-      <h2>Firma / Sektör</h2>
+      <h2>Admin (Katalog)</h2>
       <router-link to="/firma/firmalar">Firmalar</router-link>
       <router-link to="/firma/pozisyonlar">Pozisyonlar</router-link>
       <router-link to="/firma/yetkinlikler">Yetkinlik Sözlüğü</router-link>
-      <h2>Staj Koordinatörü</h2>
+      <h2>Danışman / Koordinatör</h2>
       <router-link to="/koordinator/raporlar">Raporlar</router-link>
       <router-link to="/koordinator/stajlar">Tüm Stajlar</router-link>
       <router-link to="/kesfet/sorgular">Çoklu Filtreleme (JOIN)</router-link>

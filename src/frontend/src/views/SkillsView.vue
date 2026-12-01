@@ -26,7 +26,7 @@ function reset() { Object.assign(form, empty()); Object.keys(errors).forEach((k)
 async function save() {
   if (!validate()) return;
   try {
-    const body = { name: form.name, category: form.category, description: form.description };
+    const body = { name: form.name, category: form.category, description: form.description.trim() || null };
     if (form.id) await api.put(`/api/skills/${form.id}`, body); else await api.post('/api/skills', body);
     notify(form.id ? 'Yetkinlik güncellendi.' : 'Yetkinlik eklendi.');
     reset(); await load();

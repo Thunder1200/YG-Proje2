@@ -14,14 +14,14 @@ export default createRouter({
     // Öğrenci
     { path: '/ogrenci/kiyasla', component: GapView },
     { path: '/ogrenci/pozisyonlar', component: RolesView, props: { mode: 'browse' } },
-    { path: '/ogrenci/stajlar', component: InternshipsView },
-    // Firma / Sektör
+    { path: '/ogrenci/stajlar', component: InternshipsView, props: { mode: 'student' } },
+    // Admin (Katalog)
     { path: '/firma/firmalar', component: CompaniesView },
     { path: '/firma/pozisyonlar', component: RolesView, props: { mode: 'manage' } },
     { path: '/firma/yetkinlikler', component: SkillsView },
-    // Staj koordinatörü
+    // Danışman / Koordinatör
     { path: '/koordinator/raporlar', component: ReportsView },
-    { path: '/koordinator/stajlar', component: InternshipsView },
+    { path: '/koordinator/stajlar', component: InternshipsView, props: { mode: 'all' } },
     // Çoklu tablo sorgu & filtreleme (JOIN)
     { path: '/kesfet/sorgular', component: ExploreView },
   ],

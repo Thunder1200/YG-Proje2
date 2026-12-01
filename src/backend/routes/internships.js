@@ -6,9 +6,18 @@ import {
   updateInternship,
   deleteInternship,
 } from '../repositories/internshipRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
 
 const router = Router();
+
+function parseOptionalRating(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 5) {
+    throw new HttpError(400, 'overall_rating değeri 1 ile 5 arasında tam sayı olmalıdır.');
+  }
+  return n;
+}
 
 router.get('/', async (req, res, next) => {
   try {
@@ -66,16 +75,31 @@ router.post('/', async (req, res, next) => {
       );
     }
 
+    const cleanStartDate = requireText(start_date, 'start_date');
+    const cleanWorkMode = requireText(work_mode, 'work_mode');
+    const cleanStatus = requireText(status, 'status');
+    const cleanEndDate =
+      end_date !== null && end_date !== undefined && String(end_date).trim() !== ''
+        ? String(end_date).trim()
+        : null;
+
+    if (cleanStatus === 'completed' && !cleanEndDate) {
+      throw new HttpError(400, 'Tamamlanan staj kaydı için bitiş tarihi (end_date) zorunludur.');
+    }
+
     const created = await createInternship({
       student_id: parsePositiveInt(student_id, 'student_id'),
       company_id: parsePositiveInt(company_id, 'company_id'),
-      role_id: role_id !== null ? parsePositiveInt(role_id, 'role_id') : null,
-      start_date: String(start_date).trim(),
-      end_date: end_date !== null ? String(end_date).trim() : null,
-      work_mode: String(work_mode).trim(),
-      status: String(status).trim(),
-      overall_rating: overall_rating !== null ? Number(overall_rating) : null,
-      summary: summary !== null ? String(summary).trim() : null,
+      role_id: role_id !== null && role_id !== '' ? parsePositiveInt(role_id, 'role_id') : null,
+      start_date: cleanStartDate,
+      end_date: cleanEndDate,
+      work_mode: cleanWorkMode,
+      status: cleanStatus,
+      overall_rating: parseOptionalRating(overall_rating),
+      summary:
+        summary !== null && summary !== undefined && String(summary).trim() !== ''
+          ? String(summary).trim()
+          : null,
     });
     res.status(201).json({ data: created });
   } catch (err) {
@@ -94,20 +118,35 @@ router.put('/:id', async (req, res, next) => {
     if (payload.company_id !== undefined) {
       payload.company_id = parsePositiveInt(payload.company_id, 'company_id');
     }
-    if (payload.role_id !== undefined && payload.role_id !== null) {
+    if (payload.role_id !== undefined && payload.role_id !== null && payload.role_id !== '') {
       payload.role_id = parsePositiveInt(payload.role_id, 'role_id');
+    } else if (payload.role_id === '') {
+      payload.role_id = null;
     }
-    if (payload.start_date !== undefined) payload.start_date = String(payload.start_date).trim();
-    if (payload.end_date !== undefined && payload.end_date !== null) {
-      payload.end_date = String(payload.end_date).trim();
+    if (payload.start_date !== undefined) {
+      payload.start_date = requireText(payload.start_date, 'start_date');
     }
-    if (payload.work_mode !== undefined) payload.work_mode = String(payload.work_mode).trim();
-    if (payload.status !== undefined) payload.status = String(payload.status).trim();
-    if (payload.overall_rating !== undefined && payload.overall_rating !== null) {
-      payload.overall_rating = Number(payload.overall_rating);
+    if (payload.end_date !== undefined) {
+      payload.end_date =
+        payload.end_date !== null && String(payload.end_date).trim() !== ''
+          ? String(payload.end_date).trim()
+          : null;
+    }
+    if (payload.work_mode !== undefined) {
+      payload.work_mode = requireText(payload.work_mode, 'work_mode');
+    }
+    if (payload.status !== undefined) {
+      payload.status = requireText(payload.status, 'status');
+    }
+    if (payload.status === 'completed' && payload.end_date === null) {
+      throw new HttpError(400, 'Tamamlanan staj kaydı için bitiş tarihi (end_date) zorunludur.');
+    }
+    if (payload.overall_rating !== undefined) {
+      payload.overall_rating = parseOptionalRating(payload.overall_rating);
     }
     if (payload.summary !== undefined && payload.summary !== null) {
-      payload.summary = String(payload.summary).trim();
+      const trimmed = String(payload.summary).trim();
+      payload.summary = trimmed === '' ? null : trimmed;
     }
 
     const updatableFields = [
