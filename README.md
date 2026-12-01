@@ -1,99 +1,360 @@
+<div align="center">
+
 # Staj ve Sektör Yetkinlik Haritası
 
-## Proje Amacı
+**Öğrenci yetkinliklerini sektör ve pozisyon beklentileriyle ilişkisel veritabanı üzerinde karşılaştıran yetkinlik boşluğu analizi ve karar destek uygulaması.**
 
-Öğrencilerin yetkinlik seviyeleri ile firmaların staj pozisyonlarında beklediği minimum seviyeleri ilişkisel bir veritabanında tutup;
-dinamik filtreleme, **yetkinlik boşluğu (gap) analizi** ve **karar destekleyici raporlar** sunan bir web uygulamasıdır.
-Odak noktası görsellik değil; güçlü ilişkisel tasarım, veri bütünlüğü, N:M ilişkiler ve ham/açıklanabilir SQL sorgularıdır.
+<p>
+  <img src="https://img.shields.io/badge/Vue.js-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue.js 3.5" />
+  <img src="https://img.shields.io/badge/Vite-6-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite 6" />
+  <img src="https://img.shields.io/badge/Node.js-ESM-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Express-4.21-111827?style=flat-square&logo=express&logoColor=white" alt="Express 4" />
+  <img src="https://img.shields.io/badge/PostgreSQL-13+-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 13+" />
+  <img src="https://img.shields.io/badge/Tests-143%20Passing-16A34A?style=flat-square" alt="143 Passing Tests" />
+</p>
 
-## Grup Üyeleri ve Roller
+<p>
+  <a href="#proje-amacı-ve-öne-çıkan-özellikler">Özellikler</a> &middot;
+  <a href="#sistem-mimarisi">Mimari</a> &middot;
+  <a href="#veritabanı-tasarımı">Veritabanı</a> &middot;
+  <a href="#api-uç-noktaları">API</a> &middot;
+  <a href="#sıfırdan-kurulum">Kurulum</a> &middot;
+  <a href="#test-ve-kalite-güvencesi">Testler</a> &middot;
+  <a href="#ekip-ve-roller">Ekip</a>
+</p>
 
-| Ad Soyad | Rol | Sorumluluk Alanı |
+</div>
+
+---
+
+## Proje Amacı ve Öne Çıkan Özellikler
+
+**Staj ve Sektör Yetkinlik Haritası**, üniversite öğrencilerinin mevcut teknik/sosyal yetkinliklerini sektördeki staj pozisyonlarının minimum beklentileriyle kıyaslamak için geliştirilmiştir. Uygulama bir iş ilanı veya başvuru portalı değil; ilişkisel veri modelleme, veri bütünlüğü, ham parametreli SQL sorguları ve karar destek raporlamasına odaklanan bir analiz sistemidir.
+
+- **Yetkinlik Boşluğu (Skill Gap) Analizi:** Seçilen bir öğrenciyi belirli bir pozisyon veya sektörün tamamıyla karşılaştırır; yeterli, seviye eksiği olan ve tamamen eksik yetkinlikleri hazırlık yüzdesi ve öncelikli geliştirme önerisiyle listeler.
+- **Karar Destek Raporları:** Sektör ve kategori filtreli *"En Çok Talep Edilen Yetkinlikler"* (arz–talep öncelik etiketiyle) ve *"Öğrenci Yetkinlik Boşlukları"* (en yaygın eksikler + öğrenci bazlı en uygun pozisyon) özet görünümleri sunar.
+- **Çoklu Tablo (JOIN) Keşif ve Filtreleme:** `Sektör–Pozisyon–Yetkinlik`, `Öğrenci–Yetkinlik` ve `Firma–Staj–Yetkinlik` ilişkilerini tek ekranda 3 sekmede dinamik filtrelerle sorgular.
+- **Katalog ve Staj Yönetimi (CRUD):** Firmalar, pozisyonlar, yetkinlik sözlüğü ve staj kayıtları için tam oluşturma, listeleme, güncelleme, silme ve çoklu filtreleme desteği sağlar.
+- **Veritabanı Katmanında Bütünlük ve Güvenlik:** 3NF/BCNF uyumlu 9 tablo, `PK`/`FK`/`UNIQUE`/`CHECK` kısıtları, `ON DELETE RESTRICT/CASCADE/SET NULL` kuralları ve `%100` parametreli (`$1, $2`) SQL sorguları kullanır.
+
+---
+
+## Teknoloji Yığını
+
+| Katman | Teknoloji | Kullanım Amacı |
 | --- | --- | --- |
-| Onur Uzun | Lider | Proje yönetimi, koordinasyon ve kod gözden geçirme |
-| Sümeyye Erbay | Analist | Gereksinim analizi, veri ve sistem tasarımı |
-| Tunahan Akargül | Test/Kalite | Test senaryoları, hata takibi ve kalite güvence |
-| Fatih Ulupınar | Dokümantasyon/Sunum | Proje dokümantasyonu, raporlama ve sunum hazırlığı |
+| **Frontend** | Vue 3 (`3.5`), Vue Router (`4.5`), Vite (`6`) | Bileşen tabanlı tek sayfa arayüzü (SPA) ve `/api` geliştirme proxy'si |
+| **Backend** | Node.js (ESM), Express (`4.21`), `cors`, `dotenv` | Katmanlı REST API, girdi doğrulama ve merkezi PostgreSQL hata çevirimi |
+| **Veri Erişimi** | `pg` (`node-postgres` `Pool`) | ORM kullanmadan şeffaf, `%100` parametreli ham SQL sorguları |
+| **Veritabanı** | PostgreSQL `13+` | 3NF ilişkisel şema, tetikleyiciler (`updated_at`) ve referans bütünlüğü |
+| **Test & Kalite** | Node.js `assert` & `http` test betikleri | Veri bütünlüğü (`70`), SQL Injection (`66`) ve E2E entegrasyon (`7`) testleri |
 
-## Teknolojiler
+---
 
-- **Frontend:** Vue 3 (Vite, Vue Router)
-- **Backend:** Node.js + Express (`pg` ile ham, parametreli SQL)
-- **Veritabanı:** PostgreSQL 13+
+## Sistem Mimarisi
 
-
-## Klasör Yapısı
-
-```
-docs/                            # Analiz ve test dokümanları
-src/
-  db/schema.sql, seed.sql        # Tablolar, kısıtlar, sentetik örnek veri
-  backend/                       # Express API (routes/, repositories/, middleware/)
-  frontend/                      # Vue arayüzü (views/, components/)
-  tests/                         # Bütünlük ve SQL injection testleri
+```mermaid
+flowchart LR
+    UI["Vue 3 + Vite Arayüzü (:5173)"] -->|"/api Proxy"| API["Express 4 REST API (:3000)"]
+    API --> ROUTES["Rotalar ve Doğrulama"]
+    ROUTES --> REPO["Repositories (Parametreli SQL)"]
+    REPO --> POOL["pg.Pool Havuzu"]
+    POOL --> DB[("PostgreSQL 13+ (9 Tablo)")]
+    ROUTES -.->|"23505 / 23503 / 23001 / 23514"| ERR["errorHandler.js (Türkçe JSON)"]
 ```
 
-## Veritabanı Şeması
+### Kullanıcı Rolleri ve Ekran Akışları
 
-`users`, `sectors`, `companies`, `career_roles`, `skills` ile N:M ara tabloları `role_skills` (pozisyon-yetkinlik, `required_level`),
-`student_skills` (öğrenci-yetkinlik, `proficiency_level`) ve `internship_skills`; ayrıca `internships` tablosu.
-PK, FK, `NOT NULL`, `UNIQUE` ve `CHECK (... BETWEEN 1 AND 5)` kısıtları `src/db/schema.sql` içinde tanımlıdır.
+| Rol | Arayüz Ekranları | Sorumluluk |
+| --- | --- | --- |
+| **Öğrenci** | Pozisyonla Kıyasla, Pozisyonları Keşfet, Staj Kayıtlarım | Hedef rol/sektöre göre kendi yetkinlik açığını inceler, pozisyonları keşfeder, kendi staj kayıtlarını yönetir |
+| **Admin (Katalog)** | Firmalar, Pozisyonlar, Yetkinlik Sözlüğü | Veri tutarlılığını korumak için firma, pozisyon ve yetkinlik kataloglarını yönetir |
+| **Danışman / Koordinatör** | Raporlar, Tüm Stajlar, Çoklu Filtreleme (JOIN) | Sınıf geneli yetkinlik açıklarını, sektör taleplerini ve staj kayıtlarını izleyerek karar destek verisi alır |
 
-## Kurulum ve Çalıştırma (adım adım)
+> Firma/sektör temsilcileri bu sürümde sisteme doğrudan giriş yapan kullanıcı değil, pozisyon beklentilerini sağlayan dış paydaştır (`docs/P2-01_Paydas_ve_Kullanim_Senaryolari.md`).
 
-1. Depoyu klonlayın:
-   ```bash
-   git clone https://github.com/Thunder1200/YG-Proje2.git
-   cd YG-Proje2
-   ```
-2. PostgreSQL'de boş bir veritabanı oluşturun ve şema ile örnek verileri yükleyin:
-   ```bash
-   createdb -U postgres yg_proje2
-   psql -U postgres -d yg_proje2 -f src/db/schema.sql
-   psql -U postgres -d yg_proje2 -f src/db/seed.sql
-   ```
-3. Backend ayarları ve çalıştırma (http://localhost:3000):
-   ```bash
-   cd src/backend
-   cp .env.example .env        # Windows: copy .env.example .env  ve içindeki PGPASSWORD'ü düzenleyin
-   npm install
-   npm start
-   ```
-4. Yeni bir terminalde arayüzü başlatın (http://localhost:5173, `/api` istekleri backend'e yönlendirilir):
-   ```bash
-   cd src/frontend
-   npm install
-   npm run dev
-   ```
+---
 
-## Kullanıcı Akışları
+## Veritabanı Tasarımı
 
-| Rol | Ekranlar |
-| --- | --- |
-| Öğrenci | Pozisyon/sektörle yetkinlik kıyaslama (gap analizi), Pozisyonları Keşfet, Staj Kayıtlarım |
-| Admin (Katalog) | Firmalar, Pozisyonlar, Yetkinlik Sözlüğü (CRUD + filtreler) |
-| Danışman / Koordinatör | Raporlar (en çok talep edilen yetkinlikler, öğrenci yetkinlik boşlukları), Tüm Stajlar, Çoklu Filtreleme (JOIN) |
+Veritabanı **3. Normal Form (3NF / BCNF)** kurallarına göre 9 tablo olarak tasarlanmıştır; N:M ilişkiler `role_skills`, `student_skills` ve `internship_skills` ara tablolarıyla modellenir.
 
-## API Özeti
+```mermaid
+erDiagram
+    sectors ||--o{ companies : "barındırır"
+    sectors ||--o{ career_roles : "kapsar"
+    users ||--o{ student_skills : "sahiptir"
+    skills ||--o{ student_skills : "ölçülür"
+    career_roles ||--o{ role_skills : "bekler"
+    skills ||--o{ role_skills : "gerektirir"
+    users ||--o{ internships : "yapar"
+    companies ||--o{ internships : "ev_sahipliği"
+    career_roles ||--o{ internships : "pozisyon"
+    internships ||--o{ internship_skills : "kullanır"
+    skills ||--o{ internship_skills : "uygulanır"
 
-| Uç nokta | Açıklama |
-| --- | --- |
-| `/api/companies`, `/api/skills`, `/api/roles`, `/api/internships` | CRUD + filtreler (`q`, `sector_id`, `city`, `company_size`, `category`, `seniority_target`, `student_id`, `company_id`, `role_id`, `status`, `work_mode`) |
-| `GET /api/explore/meta`, `/student-skills`, `/role-skills`, `/internship-skills` | Çoklu tablo (JOIN) sorguları ve gelişmiş filtreleme uç noktaları |
-| `GET /api/reports/options` | Arayüz seçim kutuları (öğrenci, sektör, pozisyon) |
-| `GET /api/reports/skill-gap?student_id=&role_id=` (veya `sector_id=`) | Yetkinlik boşluğu analizi: eşleşen / seviye eksiği / tamamen eksik |
-| `GET /api/reports/top-skills` | En çok talep edilen yetkinlikler |
-| `GET /api/reports/student-gaps` | Öğrenci yetkinlik boşlukları ve hazırlık özeti |
+    users {
+        int id PK
+        string full_name
+        string email UK
+        string role
+        int grade_level
+    }
+    sectors {
+        int id PK
+        string name UK
+    }
+    companies {
+        int id PK
+        int sector_id FK
+        string name UK
+        string city
+        string company_size
+    }
+    career_roles {
+        int id PK
+        int sector_id FK
+        string title
+        string seniority_target
+    }
+    skills {
+        int id PK
+        string name UK
+        string category
+    }
+    role_skills {
+        int role_id PK,FK
+        int skill_id PK,FK
+        int required_level
+        string importance
+    }
+    student_skills {
+        int user_id PK,FK
+        int skill_id PK,FK
+        int proficiency_level
+        string acquired_via
+    }
+    internships {
+        int id PK
+        int student_id FK
+        int company_id FK
+        int role_id FK
+        date start_date
+        date end_date
+        string status
+    }
+    internship_skills {
+        int internship_id PK,FK
+        int skill_id PK,FK
+        int usage_level
+    }
+```
 
-Hatalar Türkçe `{ "error": "..." }` gövdesiyle döner.
+<details>
+<summary><strong>Örnek Yetkinlik Boşluğu (LEFT JOIN) Sorgusu</strong></summary>
+
+`src/backend/repositories/reportRepository.js` içinde kullanılan parametreli karşılaştırma sorgusu, öğrencide hiç bulunmayan yetkinliklerin sonuçtan düşmemesi için `LEFT JOIN` ve `COALESCE` kullanır:
+
+```sql
+SELECT sk.id AS skill_id,
+       sk.name AS skill_name,
+       sk.category,
+       rs.required_level,
+       rs.importance,
+       COALESCE(ss.proficiency_level, 0) AS current_level,
+       GREATEST(rs.required_level - COALESCE(ss.proficiency_level, 0), 0) AS gap_level
+FROM role_skills rs
+JOIN skills sk ON sk.id = rs.skill_id
+LEFT JOIN student_skills ss
+  ON ss.skill_id = rs.skill_id AND ss.user_id = $1
+WHERE rs.role_id = $2
+ORDER BY
+  CASE WHEN rs.importance = 'must_have' THEN 0 ELSE 1 END,
+  gap_level DESC,
+  sk.name ASC;
+```
+
+</details>
+
+---
+
+## API Uç Noktaları
+
+Tüm hata yanıtları standart Türkçe `{ "error": "..." }` gövdesiyle ve uygun HTTP durum kodlarıyla (`400`, `404`, `409`) döner.
+
+| Metot | Uç Nokta | Açıklama |
+| --- | --- | --- |
+| `GET` | `/api/health` | Sunucu ve PostgreSQL bağlantı durumu |
+| `GET / POST` | `/api/companies` | Firma listeleme (`q`, `sector_id`, `city`, `company_size` filtreli) ve yeni firma ekleme |
+| `GET / PUT / DELETE` | `/api/companies/:id` | Firma detay, güncelleme ve silme (stajı olan firmada `409`) |
+| `GET / POST` | `/api/skills` | Yetkinlik sözlüğü listeleme (`q`, `category` filtreli) ve ekleme |
+| `GET / PUT / DELETE` | `/api/skills/:id` | Yetkinlik detay, güncelleme ve silme (kullanılan yetkinlikte `409`) |
+| `GET / POST` | `/api/roles` | Pozisyon listeleme (`q`, `sector_id`, `seniority_target` filtreli) ve ekleme |
+| `GET / PUT / DELETE` | `/api/roles/:id` | Pozisyon detay, güncelleme ve silme |
+| `GET / POST` | `/api/internships` | Staj kayıtları (`student_id`, `company_id`, `role_id`, `status`, `work_mode`) ve ekleme |
+| `GET / PUT / DELETE` | `/api/internships/:id` | Staj detay, güncelleme ve silme |
+| `GET` | `/api/explore/meta` | Çoklu filtreleme ekranı için sektör, firma, yetkinlik ve bölüm listeleri |
+| `GET` | `/api/explore/student-skills` | `users ⋈ student_skills ⋈ skills` çoklu filtreli JOIN sorgusu |
+| `GET` | `/api/explore/role-skills` | `sectors ⋈ career_roles ⋈ role_skills ⋈ skills` çoklu filtreli JOIN sorgusu |
+| `GET` | `/api/explore/internship-skills` | `internships ⋈ users ⋈ companies ⋈ sectors ⟕ career_roles ⋈ internship_skills ⋈ skills` |
+| `GET` | `/api/reports/options` | Öğrenci, sektör ve pozisyon seçim listeleri |
+| `GET` | `/api/reports/skill-gap` | Yetkinlik boşluğu analizi (`?student_id=&role_id=` veya `?student_id=&sector_id=`) |
+| `GET` | `/api/reports/top-skills` | En çok talep edilen yetkinlikler ve arz–talep öncelik raporu (`sector_id`, `category`, `limit`) |
+| `GET` | `/api/reports/student-gaps` | En yaygın yetkinlik boşlukları ve öğrenci bazlı hazırlık özeti (`sector_id`, `role_id`) |
+
+---
+
+## Sıfırdan Kurulum
+
+### Gereksinimler
+- **Node.js** `18+` (npm dâhil)
+- **PostgreSQL** `13+` (`psql` CLI)
+
+### 1. Depoyu Klonlayın
+```bash
+git clone https://github.com/Thunder1200/YG-Proje2.git
+cd YG-Proje2
+```
+
+### 2. Veritabanını Oluşturun ve Örnek Verileri Yükleyin
+```bash
+createdb -U postgres yg_proje2
+psql -U postgres -d yg_proje2 -v ON_ERROR_STOP=1 -f src/db/schema.sql
+psql -U postgres -d yg_proje2 -v ON_ERROR_STOP=1 -f src/db/seed.sql
+```
+
+### 3. Backend Ortamını Yapılandırın ve Başlatın (`http://localhost:3000`)
+```bash
+cd src/backend
+cp .env.example .env      # Windows CMD/PowerShell: copy .env.example .env
+```
+Oluşan `src/backend/.env` dosyasındaki `PGPASSWORD` değerini yerel PostgreSQL şifrenizle güncelleyin, ardından sunucuyu başlatın:
+```bash
+npm install
+npm start
+```
+
+### 4. Frontend Arayüzünü Başlatın (`http://localhost:5173`)
+Yeni bir terminalde proje kök dizininden:
+```bash
+cd src/frontend
+npm install
+npm run dev
+```
+Tarayıcıda **`http://localhost:5173`** adresini açın.
+
+---
+
+## Test ve Kalite Güvencesi
+
+| Test Paketi | Dosya | Kapsam | Sonuç |
+| --- | --- | --- | :---: |
+| **Veri Bütünlüğü** | `src/tests/integrity.test.mjs` | PK, FK (`RESTRICT`/`CASCADE`/`SET NULL`), `NOT NULL`, `UNIQUE`, `CHECK` ve API hata kodları | `70 / 70` |
+| **SQL Güvenliği** | `src/tests/sql-injection.test.mjs` | `GET`, `POST`, `PUT` ve sayısal parametrelerde SQL Injection + mass assignment direnci | `66 / 66` |
+| **Entegrasyon (E2E)** | `src/tests/integration.test.mjs` | Sağlık, CRUD, çoklu filtreleme, skill-gap, raporlar ve `/api/explore/*` uçtan uca akışları | `7 / 7` |
+
+<details>
+<summary><strong>Test Paketlerini Yerelde Çalıştırma Komutları</strong></summary>
+
+```bash
+# Boş bir test veritabanı hazırlayın
+createdb -U postgres yg_test
+psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/schema.sql
+psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/seed.sql
+
+# Tüm test paketlerini çalıştırın (PGPASSWORD ortam değişkeni tanımlı olmalıdır)
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/integrity.test.mjs
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/sql-injection.test.mjs
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/integration.test.mjs
+
+# Örnek JOIN SQL betiğini doğrulayın
+psql -U postgres -d yg_proje2 -v ON_ERROR_STOP=1 -f docs/ornek-sorgular.sql
+
+# Frontend üretim derlemesini doğrulayın
+cd src/frontend && npm run build
+```
+
+</details>
+
+---
+
+## Proje Klasör Yapısı
+
+```text
+YG-Proje2/
+├── docs/                                   # Analiz, tasarım, normalizasyon, güvenlik ve test raporları
+│   ├── P2-01_Paydas_ve_Kullanim_Senaryolari.md
+│   ├── P2-02_FR_NFR_Gereksinimler.md
+│   ├── P2-03_Varliklar_ve_Veri_Sozlugu.md
+│   ├── P2-07_Normalizasyon_Analizi.md
+│   ├── er-diyagrami-v1.md & .svg
+│   ├── iliskisel-sema-v1.md
+│   ├── ornek-sorgular.sql
+│   ├── butunluk-testleri.md
+│   ├── guvenlik-ve-veri-notu.md
+│   └── entegrasyon-test-raporu.md
+├── presentation/                           # Sunum materyalleri ve ekran görüntüleri
+└── src/
+    ├── db/
+    │   ├── schema.sql                      # 9 tablolu 3NF PostgreSQL DDL ve kısıtlar
+    │   └── seed.sql                        # Sentetik ve anonim örnek veri seti
+    ├── backend/
+    │   ├── app.js & server.js              # Express uygulaması ve sunucu giriş noktası
+    │   ├── db/pool.js                      # PostgreSQL bağlantı havuzu
+    │   ├── middleware/errorHandler.js      # Merkezi doğrulama ve PG hata çevirimi
+    │   ├── repositories/                   # Parametreli SQL veri erişim katmanı (6 modül)
+    │   └── routes/                         # REST API uç noktaları (6 modül)
+    ├── frontend/
+    │   ├── vite.config.js                  # /api -> localhost:3000 proxy yapılandırması
+    │   └── src/
+    │       ├── App.vue, router.js, api.js
+    │       ├── components/GapResult.vue
+    │       └── views/                      # 7 Vue ekranı (Gap, Companies, Skills, Roles, Internships, Reports, Explore)
+    └── tests/
+        ├── integrity.test.mjs              # 70 bütünlük testi
+        ├── sql-injection.test.mjs          # 66 SQL injection testi
+        └── integration.test.mjs            # 7 E2E entegrasyon senaryosu
+```
+
+<details>
+<summary><strong>Proje Dokümantasyonu Dizini</strong></summary>
+
+- [P2-01 — Paydaş ve Kullanım Senaryoları](docs/P2-01_Paydas_ve_Kullanim_Senaryolari.md)
+- [P2-02 — Fonksiyonel ve Fonksiyonel Olmayan Gereksinimler](docs/P2-02_FR_NFR_Gereksinimler.md)
+- [P2-03 — Varlıklar ve Veri Sözlüğü](docs/P2-03_Varliklar_ve_Veri_Sozlugu.md)
+- [P2-04 — Kavramsal ER Diyagramı](docs/er-diyagrami-v1.md) ([SVG](docs/er-diyagrami-v1.svg))
+- [P2-06 — İlişkisel Şema, Anahtarlar ve Kısıtlar](docs/iliskisel-sema-v1.md)
+- [P2-07 — Normalizasyon Analizi (1NF–3NF)](docs/P2-07_Normalizasyon_Analizi.md)
+- [P2-11 — Çoklu Tablo (JOIN) Örnek Sorguları](docs/ornek-sorgular.sql)
+- [P2-13 — Veri Doğrulama ve Bütünlük Test Raporu](docs/butunluk-testleri.md)
+- [P2-14 — Güvenli Sorgu ve Veri Anonimliği Kontrol Notu](docs/guvenlik-ve-veri-notu.md)
+- [P2-15 — Entegrasyon Testleri ve Hata Düzeltme Raporu](docs/entegrasyon-test-raporu.md)
+
+</details>
+
+---
 
 ## Demo Bilgisi ve Ekran Görüntüleri
 
-- **Yerel Demo Adresi:** `http://localhost:5173` (Backend API: `http://localhost:3000/api/health`)
-- **Örnek Veriler:** Tamamen sentetik/anonim kayıtlar (`src/db/seed.sql` — 6 öğrenci, 5 sektör, 6 sentetik firma, 8 pozisyon, 20 yetkinlik, 6 staj)
+- **Yerel Demo Adresi:** `http://localhost:5173` *(API Sağlık Kontrolü: `http://localhost:3000/api/health`)*
+- **Veri Gizliliği:** Tüm başlangıç verileri (`src/db/seed.sql`) sentetik ve anonimdir (`6` öğrenci, `1` danışman, `1` admin, `5` sektör, `6` firma, `8` pozisyon, `20` yetkinlik, `6` staj kaydı); gerçek kişi veya kurum verisi içermez.
 - **Ekran Görüntüleri:** Final sunumu (`presentation/`) aşamasında eklenecektir.
 
-## Bilinen Eksikler
+---
 
-- Kimlik doğrulama bilinçli olarak yoktur; roller yalnızca arayüz navigasyonudur.
-- Öğrenci yetkinlik profili (`student_skills`) ve pozisyon beklentileri (`role_skills`) için henüz yazma uçları ve arayüz yoktur; bu veriler seed ile gelir.
+## Bilinen Eksikler ve Kapsam Sınırları
+
+- **Kimlik Doğrulama (Auth/RBAC):** Bu sürümde oturum açma ve şifre doğrulama bilinçli olarak kapsam dışındadır; yan menüdeki roller arayüz navigasyon ayrımı sağlar.
+- **Ara Tablo Yazma Ekranları:** Öğrenci yetkinlik profili (`student_skills`) ve pozisyon beklenti haritası (`role_skills`) şu an `seed.sql` ile yüklenmekte olup arayüz üzerinden düzenleme ekranları bir sonraki sürüm için planlanmıştır.
+- **Harici Firma Portalı:** Firma temsilcilerinin sisteme doğrudan giriş yapması veya aday araması kapsam dışındadır; firma/pozisyon beklentileri veri tutarlılığı için `Admin` üzerinden yönetilir.
+
+---
+
+## Ekip ve Roller
+
+| Ad Soyad | Rol | Sorumluluk Alanı |
+| --- | --- | --- |
+| **Onur Uzun** | Lider | Proje yönetimi, koordinasyon, veritabanı/backend mimarisi ve kod gözden geçirme |
+| **Sümeyye Erbay** | Analist | Gereksinim analizi, veri sözlüğü, normalizasyon ve çoklu JOIN filtreleme |
+| **Tunahan Akargül** | Test / Kalite | ER/şema dokümantasyonu, bütünlük ve SQL Injection otomatik testleri |
+| **Fatih Ulupınar** | Dokümantasyon / Sunum | Vue 3 arayüz geliştirme, entegrasyon test raporu ve sunum hazırlığı |
