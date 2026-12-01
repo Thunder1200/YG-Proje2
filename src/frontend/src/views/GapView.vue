@@ -35,10 +35,12 @@ async function analyze() {
 </script>
 
 <template>
-  <h2 class="page">Yetkinlik Boşluğu Analizi</h2>
-  <p class="sub">Yetkinlik seviyelerinizi bir pozisyonun veya sektörün beklentileriyle kıyaslayın.</p>
+  <div class="page-header">
+    <h2 class="page">Yetkinlik Boşluğu Analizi</h2>
+    <p class="sub">Yetkinlik seviyelerinizi bir pozisyonun veya sektörün beklentileriyle kıyaslayın.</p>
+  </div>
   <div class="card">
-    <form class="row" @submit.prevent="analyze">
+    <form class="form-grid" @submit.prevent="analyze">
       <label>Öğrenci
         <select v-model="studentId"><option value="">Seçiniz</option><option v-for="s in students" :key="s.id" :value="s.id">{{ s.full_name }} ({{ s.department }})</option></select>
       </label>
@@ -52,9 +54,11 @@ async function analyze() {
           <template v-else><option v-for="s in sectors" :key="s.id" :value="s.id">{{ s.name }}</option></template>
         </select>
       </label>
-      <button type="submit">Analiz Et</button>
+      <div class="form-actions">
+        <button type="submit">Analiz Et</button>
+      </div>
     </form>
-    <p v-if="error" class="field-error">{{ error }}</p>
+    <p v-if="error" class="field-error" style="margin-top:10px">{{ error }}</p>
   </div>
   <GapResult v-if="result" :result="result" />
 </template>
