@@ -238,20 +238,19 @@ COMMIT;
 4. **Sabit değer listeleri `CHECK` ile:** Değerler az ve sabit olduğu için ayrı tablo açılmadı.
 5. **`internships` içinde `sector_id` yok:** Sektör, firma ve pozisyon üzerinden bulunur. Eklenmesi tekrar eden veri oluştururdu.
 
-## 8. Şemada Denetlenmeyen Kurallar
+## 8. Ek Veritabanı Kuralları ve Tetikleyiciler
 
-Bu kurallar uygulama tarafında sağlanmalıdır:
+Başlangıçta yalnızca uygulama katmanında planlanan iş kuralları son sürümde `src/db/schema.sql` içine de işlenerek çift katmanlı (DB + API) bütünlük sağlanmıştır:
 
-1. Stajdaki pozisyonun sektörü firmanın sektörüyle aynı olmalıdır (P2-02, 2.4).
-2. Staj formunda pozisyon zorunludur (P2-02, karar 1).
-3. Durum `completed` ise bitiş tarihi zorunludur (P2-02, 2.4).
-4. Staj ve yetkinlik kaydı yalnızca `student` rolündeki kullanıcıya bağlanmalıdır (P2-04, Bölüm 6).
-5. Zorunlu metin alanları yalnızca boşluktan oluşamaz. `NOT NULL` bunu engellemez (BUL-01).
+1. **Stajda firma–pozisyon sektör uyumu:** `trg_internships_check_domain` tetikleyicisi (`chk_internships_sector_match`) ile denetlenir.
+2. **Tamamlanan stajda bitiş tarihi:** `chk_internships_completed_end_date` `CHECK` kısıtı (`status <> 'completed' OR end_date IS NOT NULL`) ile zorunludur.
+3. **Yalnızca öğrenci rolüne atama:** `internships` ve `student_skills` tabloları tetikleyicilerle yalnızca `role = 'student'` kullanıcılara izin verir; `advisor`/`admin` için `grade_level IS NULL` kısıtı (`chk_users_grade_role`) uygulanır.
+4. **Boşluk-only metin, e-posta, URL ve büyük/küçük harf duyarsız tekillik:** Zorunlu metinlerde `btrim(...) <> ''`, `users.email` ve `companies.website` (`https?://`) biçim `CHECK` kısıtları ve `LOWER(btrim(...))` benzersiz indeksleri tanımlıdır.
 
-## 9. Açık Konu
+## 9. Kapsam Kararı (`internship_skills`)
 
-`internship_skills` tablosunun kapsam kararı beklemektedir (P2-03, Bölüm 5, madde 1). Şemada bulunduğu için bu sürüme alınmıştır.
+`internship_skills` tablosunun v1 kapsamı kesinleştirilmiştir; karar destek raporları (`/api/reports/top-skills`) ve 3. JOIN keşif ekranında (`/api/explore/internship-skills`) aktif olarak kullanılmaktadır.
 
 ## 10. Sürüm Notu
 
-- **v1:** İlk sürüm. 9 tablo, anahtarlar, kısıtlar, ilişki matrisi ve silme kuralları. `skill_id` silme kuralı `RESTRICT` yapıldı.
+- **v1:** 9 tablo, PK/FK/UNIQUE/CHECK kısıtları, case-insensitive benzersiz indeksler, domain tetikleyicileri, `skill_id ON DELETE RESTRICT` ve performans indeksleri `src/db/schema.sql` ile tam senkronize edilmiştir.

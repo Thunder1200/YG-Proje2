@@ -84,7 +84,7 @@ Bu ayrıştırma sonucunda tüm tablolardaki her hücre tek bir atomik değer ta
      - `(user_id, skill_id) -> proficiency_level, acquired_via, updated_at` (tam işlevsel bağımlılık)
 
 3. **`internship_skills(internship_id, skill_id)`**
-   - Eğer staj tarihleri/firmasi veya yetkinlik adı burada tutulsaydı kısmi bağımlılık oluşurdu.
+   - Eğer staj tarihleri/firması veya yetkinlik adı burada tutulsaydı kısmi bağımlılık oluşurdu.
    - **Çözüm:** Staj bilgileri `internships(id)` tablosunda, yetkinlik sözlüğü `skills(id)` tablosunda tutuldu. `internship_skills` içinde yalnızca bu ikiliye bağlı kullanım düzeyi kaldı:
      - `(internship_id, skill_id) -> usage_level` (tam işlevsel bağımlılık)
 
@@ -153,7 +153,7 @@ Tekil birincil anahtarlı varlık tabloları (`users`, `sectors`, `companies`, `
 | 9 | `internship_skills` | `(internship_id, skill_id)` | ✓ | ✓ | ✓ | Staj–yetkinlik N:M tekrarlayan grubu ayrıştırıldı; `usage_level` bileşik PK'nin tamamına bağımlı. |
 
 ### BCNF (Boyce-Codd Normal Formu) Kısa Değerlendirmesi
-Tüm 9 tabloda sıfır olmayan her işlevsel bağımlılığın sol tarafındaki belirleyici (determinant) bir **aday anahtardır** (`id`, `email`, `name`, `(sector_id, title)` veya bileşik PK). Dolayısıyla mevcut şema yalnızca **3NF** değil, aynı zamanda **BCNF** koşulunu da sağlamaktadır.
+Tüm 9 tabloda aşikar olmayan (non-trivial) her işlevsel bağımlılığın sol tarafındaki belirleyici (determinant) bir **aday anahtardır** (`id`, `email`, `name`, `(sector_id, title)` veya bileşik PK). Dolayısıyla mevcut şema yalnızca **3NF** değil, aynı zamanda **BCNF** koşulunu da sağlamaktadır.
 
 ---
 

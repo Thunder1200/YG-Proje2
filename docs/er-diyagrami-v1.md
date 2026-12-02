@@ -122,9 +122,7 @@ erDiagram
 | kapsamında | Pozisyon – Staj | 0..1 : N | İki taraf da kısmi | `internships.role_id` |
 | **sahiptir** | Kullanıcı – Yetkinlik | **M : N** | İki taraf da kısmi | `student_skills` |
 | **gerektirir** | Pozisyon – Yetkinlik | **M : N** | İki taraf da kısmi | `role_skills` |
-| **kullanır** \* | Staj – Yetkinlik | **M : N** | İki taraf da kısmi | `internship_skills` |
-
-\* Kapsam kararı bekliyor, bkz. Bölüm 6.
+| **kullanır** | Staj – Yetkinlik | **M : N** | İki taraf da kısmi | `internship_skills` |
 
 ## 5. Anahtar Adayları
 
@@ -144,10 +142,10 @@ Pozisyonun bileşik aday anahtarı (`sector_id`, `title`) diyagramlarda tek bir 
 
 ## 6. Varsayımlar ve Notlar
 
-1. **Öğrenci ayrı bir varlık değildir.** Öğrenci, danışman ve admin Kullanıcı varlığında tutulur ve `role` alanıyla ayrılır. "yapar" ve "sahiptir" ilişkileri yalnızca öğrenciler için geçerlidir. Şema bunu kontrol etmez, uygulama kuralıdır.
-2. **Pozisyon – Staj:** Veritabanında pozisyon boş bırakılabildiği için Staj tarafı kısmi katılımla çizilmiştir. Staj formunda pozisyon zorunludur (P2-02, karar 1).
-3. **Sektör uyumu:** Stajdaki pozisyonun sektörü firmanın sektörüyle aynı olmalıdır (P2-02, 2.4). Bu kural ER diyagramında gösterilemez, uygulama kuralıdır.
-4. **Staj – Yetkinlik (`internship_skills`):** Şemada bulunduğu için diyagrama alınmıştır. Kapsam kararı beklemektedir (P2-03, Bölüm 5, madde 1). Kapsam dışı kalırsa v2'de çıkarılır.
+1. **Öğrenci ayrı bir varlık değildir.** Öğrenci, danışman ve admin Kullanıcı varlığında tutulur ve `role` alanıyla ayrılır. "yapar" ve "sahiptir" ilişkileri yalnızca öğrenciler için geçerlidir; bu kural `schema.sql` tetikleyicileri (`check_internship_domain_rules`, `check_student_skill_role`) ve API doğrulamasıyla zorunlu tutulur.
+2. **Pozisyon – Staj:** Pozisyon opsiyonel olduğu için Staj tarafı kısmi katılımla çizilmiştir (`ON DELETE SET NULL`).
+3. **Sektör uyumu:** Stajdaki pozisyonun sektörü firmanın sektörüyle aynı olmalıdır (P2-02, 2.4). Bu kural hem arayüzde hem veritabanı tetikleyicisinde (`chk_internships_sector_match`) denetlenir.
+4. **Staj – Yetkinlik (`internship_skills`):** Kapsam kesinleştirilmiştir; tablo v1 karar destek raporlarında (`/api/reports/top-skills`) ve çoklu JOIN keşif ekranında (`/api/explore/internship-skills`) aktif olarak kullanılmaktadır.
 5. **Silme kuralları** (`CASCADE`, `RESTRICT`, `SET NULL`) kavramsal modelin dışındadır, P2-06'da ele alınır.
 
 ## 7. Sürüm Notu

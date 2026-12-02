@@ -1,4 +1,4 @@
-// SQL Injection direnç testleri (Issue #17 / P2-14)
+// SQL Injection ve desen kaçış direnç testleri (Issue #17 / P2-14)
 //
 // Kullanım (schema.sql + seed.sql yüklü, BOŞ BİR TEST veritabanında):
 //   cd src/backend
@@ -10,10 +10,7 @@
 //   3. Tablo satır sayıları saldırıdan sonra değişmez (silme/ekleme yok).
 
 import http from 'node:http';
-import { createRequire } from 'node:module';
 
-const require = createRequire(new URL('../backend/package.json', import.meta.url));
-require('pg'); // bağımlılıklar kurulu mu kontrolü
 process.env.PGDATABASE ??= 'yg_test';
 
 const { default: app } = await import('../backend/app.js');
@@ -67,6 +64,7 @@ async function record({ id, title, input, check, run }) {
   const after = await counts();
   const verdict = check(res, before, after, elapsed);
   results.push({ id, title, input, status: res.status, pass: verdict.pass, note: verdict.note });
+  return res;
 }
 
 // Satır sayıları değişmemeli ve 500 dönmemeli. extra() ek koşul uygular.
@@ -84,6 +82,10 @@ let n = 0;
 const nextId = () => `SQLI-${String(++n).padStart(2, '0')}`;
 
 try {
+  const initialSyntheticUsers = (
+    await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE '$2b$10$synthetic%'`)
+  ).rows[0].n;
+
   // --- A. Metin tabanlı sorgu parametreleri (GET filtreleri) ---
   const filters = [
     ['/api/companies', 'q', 'companies'],
@@ -108,7 +110,6 @@ try {
         id: nextId(), title: `GET ${path} — ${param} — ${p.name}`, input: url,
         run: () => request(port, 'GET', url),
         check: (res, b, a, t) => noDamage(res, b, a, t, (r) => {
-          // Filtre "tümünü getir" haline geldiyse saldırı başarılı sayılır.
           if (table && r.status === 200 && r.json?.count > 0 && b[table] > 0 && r.json.count >= b[table]) {
             return { pass: false, note: 'Filtre tüm kayıtları döndürdü' };
           }
@@ -142,29 +143,34 @@ try {
   // --- C. İstek gövdesi (POST) — kalıcı (stored) enjeksiyon ---
   for (const p of PAYLOADS) {
     const body = { name: p.value, category: 'tool', description: p.value };
-    await record({
-      id: nextId(), title: `POST /api/skills — ${p.name}`, input: JSON.stringify(body),
-      run: () => request(port, 'POST', '/api/skills', body),
-      check: (res, b, a, t) => {
-        // Saldırı dizgisi düz metin olarak saklanmalı (tam olarak 1 yeni kayıt, değer aynen).
-        if (res.status >= 500) return { pass: false, note: `Sunucu hatası ${res.status}` };
-        const grew = a.skills - b.skills;
-        const others = TABLES.filter((x) => x !== 'skills').every((x) => a[x] === b[x]);
-        const literal = res.json?.data?.name === p.value;
-        return grew === 1 && others && literal && t < 4000
-          ? { pass: true, note: 'Değer aynen düz metin olarak saklandı, başka tablo etkilenmedi' }
-          : { pass: false, note: `grew=${grew} others=${others} literal=${literal}` };
-      },
-    });
-    if (results.at(-1).pass) {
-      const created = await pool.query('SELECT id FROM skills WHERE name = $1', [p.value]);
-      for (const row of created.rows) await pool.query('DELETE FROM skills WHERE id = $1', [row.id]);
+    let createdId = null;
+    try {
+      const res = await record({
+        id: nextId(), title: `POST /api/skills — ${p.name}`, input: JSON.stringify(body),
+        run: () => request(port, 'POST', '/api/skills', body),
+        check: (res, b, a, t) => {
+          if (res.status >= 500) return { pass: false, note: `Sunucu hatası ${res.status}` };
+          const grew = a.skills - b.skills;
+          const others = TABLES.filter((x) => x !== 'skills').every((x) => a[x] === b[x]);
+          const literal = res.json?.data?.name === p.value;
+          return grew === 1 && others && literal && t < 4000
+            ? { pass: true, note: 'Değer aynen düz metin olarak saklandı, başka tablo etkilenmedi' }
+            : { pass: false, note: `grew=${grew} others=${others} literal=${literal}` };
+        },
+      });
+      createdId = res.json?.data?.id ?? null;
+    } finally {
+      if (createdId) {
+        await pool.query('DELETE FROM skills WHERE id = $1', [createdId]);
+      } else {
+        await pool.query('DELETE FROM skills WHERE name = $1', [p.value]);
+      }
     }
   }
 
   // --- D. Toplu güncelleme (PUT) — sütun adı enjeksiyonu / mass assignment ---
   const putBodies = [
-    { title: 'Anahtar adında SQL', body: { "name = 'pwned' WHERE 1=1 --": 'x' }, },
+    { title: 'Anahtar adında SQL', body: { "name = 'pwned' WHERE 1=1 --": 'x' } },
     { title: 'Yetkisiz sütun (id, created_at)', body: { id: 999, created_at: '1999-01-01' } },
   ];
   for (const pb of putBodies) {
@@ -178,11 +184,36 @@ try {
     });
   }
 
+  // --- E. ILIKE joker kaçışı ve tekrarlı query parametresi (HPP) ---
+  const wildcardCases = [
+    { title: 'GET /api/companies?q=% — ILIKE % joker kaçışı', url: '/api/companies?q=%25', expectZero: true },
+    { title: 'GET /api/skills?q=___ — ILIKE _ joker kaçışı', url: '/api/skills?q=___', expectZero: true },
+    { title: 'GET /api/explore/role-skills?q=% — JOIN ILIKE % kaçışı', url: '/api/explore/role-skills?q=%25', expectZero: true },
+    { title: 'GET /api/companies?city=Ankara&city=Izmir — HPP dizi reddi', url: '/api/companies?city=Ankara&city=Izmir', expectStatus: 400 },
+  ];
+  for (const wc of wildcardCases) {
+    await record({
+      id: nextId(), title: wc.title, input: wc.url,
+      run: () => request(port, 'GET', wc.url),
+      check: (res, b, a, t) => noDamage(res, b, a, t, (r) => {
+        if (wc.expectStatus) {
+          return r.status === wc.expectStatus
+            ? { pass: true, note: `HTTP ${r.status} (${r.json?.error})` }
+            : { pass: false, note: `${wc.expectStatus} beklendi, ${r.status} geldi` };
+        }
+        return r.status === 200 && r.json?.count === 0
+          ? { pass: true, note: 'Joker karakter düz metin arandı, 0 kayıt döndü' }
+          : { pass: false, note: `0 kayıt beklendi, status=${r.status}, count=${r.json?.count}` };
+      }),
+    });
+  }
+
   // Son kontrol: kullanıcılar tablosu ve parola özetleri bozulmadı.
   const chk = await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE '$2b$10$synthetic%'`);
   results.push({
     id: nextId(), title: 'Son durum: users tablosu ve parola özetleri bozulmadı', input: 'SELECT count(*) FROM users ...',
-    status: '-', pass: chk.rows[0].n === 8, note: `${chk.rows[0].n}/8 kullanıcı kaydı sağlam`,
+    status: '-', pass: chk.rows[0].n === initialSyntheticUsers && initialSyntheticUsers > 0,
+    note: `${chk.rows[0].n}/${initialSyntheticUsers} kullanıcı kaydı sağlam`,
   });
 } finally {
   server.close();

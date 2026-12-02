@@ -17,10 +17,11 @@ function buildSkillGapSummary(items, targetLabel) {
     0
   );
 
+  // Henüz yetkinlik beklentisi tanımlanmamış hedef için yanıltıcı %100 üretme
   const readinessScorePct =
-    totalRequiredPoints > 0 ? Math.round((earnedPoints / totalRequiredPoints) * 100) : 100;
+    totalRequiredPoints > 0 ? Math.round((earnedPoints / totalRequiredPoints) * 100) : 0;
   const matchedRatioPct =
-    totalRequired > 0 ? Math.round((matchedSkills.length / totalRequired) * 100) : 100;
+    totalRequired > 0 ? Math.round((matchedSkills.length / totalRequired) * 100) : 0;
 
   const topPriorities = missingSkills.slice(0, 3).map((item) => item.skill_name);
 
@@ -28,11 +29,11 @@ function buildSkillGapSummary(items, targetLabel) {
   if (totalRequired === 0) {
     recommendation = `${targetLabel} için henüz tanımlı yetkinlik beklentisi bulunmamaktadır.`;
   } else if (missingSkills.length === 0) {
-    recommendation = `Öğrenci, ${targetLabel} için tanımlı tüm yetkinlik beklentilerini karşılamaktadır.`;
+    recommendation = `Öğrenci, ${targetLabel} için tanımlı tüm yetkinlik beklentilerini eksiksiz karşılamaktadır.`;
   } else if (mustHaveGapCount > 0) {
-    recommendation = `${targetLabel} hedefi için ${mustHaveGapCount} kritik (must-have) yetkinlik açığı bulunuyor. Öncelikli odaklanılması gereken alanlar: ${topPriorities.join(', ')}.`;
+    recommendation = `${targetLabel} hedefi için ${mustHaveGapCount} zorunlu yetkinlik açığı bulunuyor. Öncelikli odaklanılması gereken alanlar: ${topPriorities.join(', ')}.`;
   } else {
-    recommendation = `Tüm temel (must-have) beklentiler karşılanıyor; ek avantaj için şu yetkinlikler geliştirilebilir: ${topPriorities.join(', ')}.`;
+    recommendation = `Tüm zorunlu beklentiler karşılanıyor; ek avantaj için şu yetkinlikler geliştirilebilir: ${topPriorities.join(', ')}.`;
   }
 
   return {
@@ -248,7 +249,7 @@ export async function getTopDemandedSkills(filters = {}) {
   const internshipWhere =
     internshipConditions.length > 0 ? `WHERE ${internshipConditions.join(' AND ')}` : '';
 
-  // Birleşik sorgu parametreleri
+  // Birleşik sorgu parametreleri (özet istatistikleri LIMIT kesilmeden önce hesaplanır)
   const params = [];
   let sectorRoleClause = '';
   let sectorInternshipClause = '';
@@ -266,8 +267,6 @@ export async function getTopDemandedSkills(filters = {}) {
   }
 
   const limit = filters.limit || 10;
-  params.push(limit);
-  const limitParamIdx = params.length;
 
   const [totalsRes, skillsRes] = await Promise.all([
     Promise.all([
@@ -326,8 +325,7 @@ export async function getTopDemandedSkills(filters = {}) {
        LEFT JOIN student_supply ss ON ss.skill_id = sk.id
        WHERE (COALESCE(rd.role_demand_count, 0) > 0 OR COALESCE(iu.internship_usage_count, 0) > 0)
          ${categoryClause}
-       ORDER BY role_demand_count DESC, must_have_count DESC, internship_usage_count DESC, sk.name ASC
-       LIMIT $${limitParamIdx}`,
+       ORDER BY role_demand_count DESC, must_have_count DESC, internship_usage_count DESC, sk.name ASC`,
       params
     ),
   ]);
@@ -336,7 +334,7 @@ export async function getTopDemandedSkills(filters = {}) {
   const totalInternships = Number(totalsRes[1].rows[0].total_internships);
   const totalStudents = Number(totalsRes[2].rows[0].total_students);
 
-  const items = skillsRes.rows.map((row) => {
+  const allItems = skillsRes.rows.map((row) => {
     const roleDemandCount = Number(row.role_demand_count);
     const mustHaveCount = Number(row.must_have_count);
     const proficientCount = Number(row.proficient_student_count);
@@ -368,13 +366,14 @@ export async function getTopDemandedSkills(filters = {}) {
     };
   });
 
-  const categoryBreakdown = items.reduce((acc, item) => {
+  const categoryBreakdown = allItems.reduce((acc, item) => {
     acc[item.category] = (acc[item.category] || 0) + 1;
     return acc;
   }, {});
 
-  const criticalSkills = items.filter((item) => item.priority_status === 'critical');
-  const topSkill = items[0] || null;
+  const criticalSkills = allItems.filter((item) => item.priority_status === 'critical');
+  const topSkill = allItems[0] || null;
+  const items = allItems.slice(0, limit);
 
   const insight = topSkill
     ? `İncelenen ${totalRoles} pozisyon ve ${totalInternships} staj kaydında en yüksek talep "${topSkill.skill_name}" yetkinliğinde (${topSkill.role_demand_count} rolde isteniyor, %${topSkill.student_coverage_pct} yetkin öğrenci oranı). Toplam ${criticalSkills.length} yetkinlik kritik arz-talep açığı gösteriyor.`
@@ -391,6 +390,7 @@ export async function getTopDemandedSkills(filters = {}) {
       total_roles_analyzed: totalRoles,
       total_internships_analyzed: totalInternships,
       total_students: totalStudents,
+      total_matched_skills: allItems.length,
       critical_skill_count: criticalSkills.length,
       top_skill: topSkill ? topSkill.skill_name : null,
       category_breakdown: categoryBreakdown,
@@ -413,7 +413,8 @@ export async function getStudentSkillGaps(filters = {}) {
     roleConditions.push(`r.id = $${roleParams.length}`);
   }
 
-  const roleWhere = roleConditions.length > 0 ? `WHERE ${roleConditions.join(' AND ')}` : '';
+  const configuredRoleFilter = `EXISTS (SELECT 1 FROM role_skills rs0 WHERE rs0.role_id = r.id)`;
+  const rolesWhereClause = `WHERE ${[configuredRoleFilter, ...roleConditions].join(' AND ')}`;
 
   const [studentsRes, rolesRes, matrixRes] = await Promise.all([
     query(
@@ -426,7 +427,7 @@ export async function getStudentSkillGaps(filters = {}) {
       `SELECT r.id, r.title, r.sector_id, s.name AS sector_name
        FROM career_roles r
        JOIN sectors s ON s.id = r.sector_id
-       ${roleWhere}
+       ${rolesWhereClause}
        ORDER BY r.id ASC`,
       roleParams
     ),
@@ -505,7 +506,8 @@ export async function getStudentSkillGaps(filters = {}) {
       (a, b) =>
         b.affected_student_count - a.affected_student_count ||
         b.must_have_role_count - a.must_have_role_count ||
-        b.avg_gap_level - a.avg_gap_level
+        b.avg_gap_level - a.avg_gap_level ||
+        a.skill_name.localeCompare(b.skill_name, 'tr')
     )
     .slice(0, 10);
 
@@ -553,13 +555,19 @@ export async function getStudentSkillGaps(filters = {}) {
         .sort(
           (a, b) =>
             (a.importance === 'must_have' ? 0 : 1) - (b.importance === 'must_have' ? 0 : 1) ||
-            b.gap_level - a.gap_level
+            b.gap_level - a.gap_level ||
+            a.skill_name.localeCompare(b.skill_name, 'tr')
         )
         .slice(0, 3)
         .map((m) => m.skill_name),
     }));
 
-    evaluatedRoles.sort((a, b) => b.readiness_pct - a.readiness_pct);
+    evaluatedRoles.sort(
+      (a, b) =>
+        b.readiness_pct - a.readiness_pct ||
+        a.gap_count - b.gap_count ||
+        a.role_id - b.role_id
+    );
     const bestFit = evaluatedRoles[0] || null;
     const avgReadinessPct =
       evaluatedRoles.length > 0
@@ -603,7 +611,7 @@ export async function getStudentSkillGaps(filters = {}) {
   const topPrioritySkills = mostCommonGaps.slice(0, 3).map((g) => g.skill_name);
   const insight =
     roles.length === 0
-      ? 'Seçilen kriterlere uygun değerlendirilecek pozisyon bulunamadı.'
+      ? 'Seçilen kriterlere uygun yetkinlik haritası tanımlı pozisyon bulunamadı.'
       : `${totalStudents} öğrenci ${roles.length} pozisyon üzerinden değerlendirildi. En uygun hedef rollerde ortalama hazırlık oranı %${avgBestFitPct} (${readyAbove70Count}/${totalStudents} öğrenci %70 ve üzeri hazır). Müfredat ve staj hazırlığı için öncelikli geliştirme alanları: ${topPrioritySkills.join(', ') || 'yok'}.`;
 
   return {

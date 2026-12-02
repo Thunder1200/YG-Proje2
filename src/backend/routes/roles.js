@@ -6,7 +6,15 @@ import {
   updateRole,
   deleteRole,
 } from '../repositories/roleRepository.js';
-import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
+import {
+  ALLOWED_SENIORITY_TARGETS,
+  HttpError,
+  parseEnum,
+  parseOptionalQueryText,
+  parseOptionalText,
+  parsePositiveInt,
+  requireText,
+} from '../middleware/errorHandler.js';
 
 const router = Router();
 
@@ -16,10 +24,15 @@ router.get('/', async (req, res, next) => {
     if (req.query.sector_id !== undefined && req.query.sector_id !== '') {
       filters.sector_id = parsePositiveInt(req.query.sector_id, 'sector_id');
     }
-    if (req.query.seniority_target) {
-      filters.seniority_target = String(req.query.seniority_target).trim();
+    if (req.query.seniority_target !== undefined && req.query.seniority_target !== '') {
+      filters.seniority_target = parseEnum(
+        req.query.seniority_target,
+        ALLOWED_SENIORITY_TARGETS,
+        'seniority_target'
+      );
     }
-    if (req.query.q) filters.q = String(req.query.q).trim();
+    const q = parseOptionalQueryText(req.query.q, 'q', 120);
+    if (q) filters.q = q;
 
     const roles = await findAllRoles(filters);
     res.json({ data: roles, count: roles.length });
@@ -44,20 +57,26 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const { sector_id, title, description, seniority_target } = req.body || {};
-    if (sector_id === undefined || !title) {
+    if (sector_id === undefined || title === undefined) {
       throw new HttpError(400, 'sector_id ve title alanları zorunludur.');
     }
-    requireText(title, 'title');
-
+    const cleanTitle = requireText(title, 'title', 120);
     const parsedSectorId = parsePositiveInt(sector_id, 'sector_id');
+    const cleanDescription = parseOptionalText(description, 'description', 2000);
+    const cleanSeniority =
+      seniority_target === undefined || seniority_target === null || seniority_target === ''
+        ? 'intern'
+        : parseEnum(
+            requireText(seniority_target, 'seniority_target'),
+            ALLOWED_SENIORITY_TARGETS,
+            'seniority_target'
+          );
+
     const created = await createRole({
       sector_id: parsedSectorId,
-      title: String(title).trim(),
-      description:
-        description !== undefined && description !== null && String(description).trim() !== ''
-          ? String(description).trim()
-          : null,
-      seniority_target: seniority_target ? String(seniority_target).trim() : 'intern',
+      title: cleanTitle,
+      description: cleanDescription,
+      seniority_target: cleanSeniority,
     });
     res.status(201).json({ data: created });
   } catch (err) {
@@ -73,13 +92,16 @@ router.put('/:id', async (req, res, next) => {
     if (payload.sector_id !== undefined) {
       payload.sector_id = parsePositiveInt(payload.sector_id, 'sector_id');
     }
-    if (payload.title !== undefined) payload.title = requireText(payload.title, 'title');
-    if (payload.description !== undefined && payload.description !== null) {
-      const trimmed = String(payload.description).trim();
-      payload.description = trimmed === '' ? null : trimmed;
+    if (payload.title !== undefined) payload.title = requireText(payload.title, 'title', 120);
+    if (payload.description !== undefined) {
+      payload.description = parseOptionalText(payload.description, 'description', 2000);
     }
     if (payload.seniority_target !== undefined) {
-      payload.seniority_target = requireText(payload.seniority_target, 'seniority_target');
+      payload.seniority_target = parseEnum(
+        requireText(payload.seniority_target, 'seniority_target'),
+        ALLOWED_SENIORITY_TARGETS,
+        'seniority_target'
+      );
     }
 
     const hasUpdatableField = ['sector_id', 'title', 'description', 'seniority_target'].some(

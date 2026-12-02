@@ -1,4 +1,5 @@
 import { query } from '../db/pool.js';
+import { escapeLikePattern } from '../middleware/errorHandler.js';
 
 const UPDATABLE_COLUMNS = ['name', 'category', 'description'];
 
@@ -11,8 +12,8 @@ export async function findAllSkills(filters = {}) {
     conditions.push(`category = $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
-    conditions.push(`name ILIKE $${params.length}`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
+    conditions.push(`name ILIKE $${params.length} ESCAPE '\\'`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

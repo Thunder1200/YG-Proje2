@@ -9,5 +9,10 @@ export function notify(message, type = 'success') {
   clearTimeout(timer);
   timer = setTimeout(() => (toastState.message = ''), 4000);
 }
-export const notifyError = (e) => notify(e.message || String(e), 'error');
 
+export function clearToast() {
+  clearTimeout(timer);
+  toastState.message = '';
+}
+
+export const notifyError = (e) => notify(e?.message || String(e), 'error');

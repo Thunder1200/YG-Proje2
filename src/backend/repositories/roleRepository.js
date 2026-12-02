@@ -1,4 +1,5 @@
 import { query } from '../db/pool.js';
+import { escapeLikePattern } from '../middleware/errorHandler.js';
 
 const UPDATABLE_COLUMNS = ['sector_id', 'title', 'description', 'seniority_target'];
 
@@ -15,8 +16,8 @@ export async function findAllRoles(filters = {}) {
     conditions.push(`r.seniority_target = $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
-    conditions.push(`r.title ILIKE $${params.length}`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
+    conditions.push(`r.title ILIKE $${params.length} ESCAPE '\\'`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -55,11 +56,11 @@ export async function createRole({
   const sql = `
     INSERT INTO career_roles (sector_id, title, description, seniority_target)
     VALUES ($1, $2, $3, $4)
-    RETURNING id, sector_id, title, description, seniority_target, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, [sector_id, title, description, seniority_target]);
-  return result.rows[0];
+  return findRoleById(result.rows[0].id);
 }
 
 export async function updateRole(id, data) {
@@ -82,11 +83,12 @@ export async function updateRole(id, data) {
     UPDATE career_roles
     SET ${setClauses.join(', ')}
     WHERE id = $${params.length}
-    RETURNING id, sector_id, title, description, seniority_target, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, params);
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findRoleById(result.rows[0].id);
 }
 
 export async function deleteRole(id) {

@@ -78,6 +78,12 @@ export async function findInternshipById(id) {
   return result.rows[0] || null;
 }
 
+export async function isStudentUser(userId) {
+  const result = await query(`SELECT role FROM users WHERE id = $1`, [userId]);
+  if (!result.rows[0]) return { exists: false, isStudent: false };
+  return { exists: true, isStudent: result.rows[0].role === 'student' };
+}
+
 export async function createInternship({
   student_id,
   company_id,
@@ -95,10 +101,7 @@ export async function createInternship({
       work_mode, status, overall_rating, summary
     )
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    RETURNING id, student_id, company_id, role_id,
-              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
-              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
-              work_mode, status, overall_rating, summary, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, [
@@ -112,7 +115,7 @@ export async function createInternship({
     overall_rating,
     summary,
   ]);
-  return result.rows[0];
+  return findInternshipById(result.rows[0].id);
 }
 
 export async function updateInternship(id, data) {
@@ -135,14 +138,12 @@ export async function updateInternship(id, data) {
     UPDATE internships
     SET ${setClauses.join(', ')}
     WHERE id = $${params.length}
-    RETURNING id, student_id, company_id, role_id,
-              TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
-              TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
-              work_mode, status, overall_rating, summary, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, params);
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findInternshipById(result.rows[0].id);
 }
 
 export async function deleteInternship(id) {

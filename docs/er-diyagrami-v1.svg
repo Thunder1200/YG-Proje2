@@ -179,7 +179,7 @@
 <polygon points="640.0,1005 735,955.0 830.0,1005 735,1055.0" fill="#fed7aa" stroke="#c2410c" stroke-width="2.5"/>
 <text x="735" y="1011" font-size="17" font-weight="bold" fill="#0f172a" text-anchor="middle">sahiptir</text>
 <polygon points="955.0,1005 1050,955.0 1145.0,1005 1050,1055.0" fill="#fed7aa" stroke="#c2410c" stroke-width="2.5"/>
-<text x="1050" y="1011" font-size="17" font-weight="bold" fill="#0f172a" text-anchor="middle">kullanır *</text>
+<text x="1050" y="1011" font-size="17" font-weight="bold" fill="#0f172a" text-anchor="middle">kullanır</text>
 <polygon points="1270.0,1005 1365,955.0 1460.0,1005 1365,1055.0" fill="#fed7aa" stroke="#c2410c" stroke-width="2.5"/>
 <text x="1365" y="1011" font-size="17" font-weight="bold" fill="#0f172a" text-anchor="middle">gerektirir</text>
 <circle cx="1550.0" cy="330.0" r="15" fill="#fff" stroke="#b91c1c" stroke-width="1.5"/>
@@ -236,6 +236,6 @@
 <circle cx="1650" cy="1566" r="15" fill="#fff" stroke="#b91c1c" stroke-width="1.5"/>
 <text x="1650" y="1572.5" font-size="18" font-weight="bold" fill="#b91c1c" text-anchor="middle">N</text>
 <text x="1650" y="1619" font-size="16" font-weight="normal" fill="#0f172a" text-anchor="middle">Kardinalite</text>
-<text x="1880" y="1577" font-size="30" font-weight="bold" fill="#0f172a" text-anchor="middle">*</text>
-<text x="1880" y="1619" font-size="16" font-weight="normal" fill="#0f172a" text-anchor="middle">Kapsam kararı bekliyor (P2-03)</text>
+<text x="1880" y="1577" font-size="22" font-weight="bold" fill="#15803d" text-anchor="middle">✓</text>
+<text x="1880" y="1619" font-size="16" font-weight="normal" fill="#0f172a" text-anchor="middle">3NF / BCNF onaylı (v1)</text>
 </svg>

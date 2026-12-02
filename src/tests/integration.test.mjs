@@ -4,9 +4,9 @@
 //   cd src/backend
 //   PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/integration.test.mjs
 //
-// Tüm modüller (sağlık kontrolü, CRUD, çoklu filtreleme, skill-gap analizi ve özet raporlar)
-// gerçek PostgreSQL + Express API üzerinden uçtan uca test edilir. Oluşturulan test kayıtları
-// test sonunda temizlenir.
+// Tüm modüller (sağlık kontrolü, CRUD, çoklu filtreleme, skill-gap analizi, özet raporlar ve
+// sınır senaryoları) gerçek PostgreSQL + Express API üzerinden uçtan uca test edilir.
+// Oluşturulan geçici test kayıtları try/finally ile kesin olarak temizlenir.
 
 import http from 'node:http';
 import assert from 'node:assert/strict';
@@ -45,122 +45,175 @@ async function scenario(id, title, fn) {
 }
 
 try {
-  // E2E-01: Sağlık kontrolü ve seed seçim verileri
-  await scenario('E2E-01', 'Sistem sağlığı ve başlangıç seçim verileri (/api/health, /api/reports/options)', async () => {
+  // E2E-01: Sağlık kontrolü, bilinmeyen rota (404) ve seed seçim verileri
+  await scenario('E2E-01', 'Sistem sağlığı, 404 kontrolü ve başlangıç seçim verileri', async () => {
     const h = await req('GET', '/api/health');
     assert.equal(h.status, 200);
     assert.equal(h.json.status, 'ok');
     assert.equal(h.json.database, 'connected');
 
+    const missingRoute = await req('GET', '/api/olmayan-uc-nokta');
+    assert.equal(missingRoute.status, 404);
+
     const opt = await req('GET', '/api/reports/options');
     assert.equal(opt.status, 200);
     const { students, sectors, roles } = opt.json.data;
-    assert.ok(students.length >= 6, 'En az 6 öğrenci bekleniyor');
-    assert.ok(sectors.length >= 4, 'En az 4 sektör bekleniyor');
-    assert.ok(roles.length >= 8, 'En az 8 pozisyon bekleniyor');
+    assert.ok(students.length >= 10, 'En az 10 öğrenci bekleniyor');
+    assert.ok(sectors.length >= 5, 'En az 5 sektör bekleniyor');
+    assert.ok(roles.length >= 11, 'En az 11 pozisyon bekleniyor');
     return `${students.length} öğrenci, ${sectors.length} sektör, ${roles.length} pozisyon`;
   });
 
-  // E2E-02: Firma & Pozisyon CRUD + çoklu filtreleme
+  // E2E-02: Firma & Pozisyon CRUD + çoklu filtreleme + GET/PUT doğrulaması
   await scenario('E2E-02', 'Firma ve pozisyon uçtan uca CRUD + filtreleme döngüsü', async () => {
-    const createdCompany = await req('POST', '/api/companies', {
-      name: 'E2E Entegrasyon Teknoloji A.Ş.',
-      sector_id: 1,
-      city: 'Trabzon',
-      company_size: 'startup',
-      website: 'https://e2e-test.example.com',
-    });
-    assert.equal(createdCompany.status, 201);
-    const companyId = createdCompany.json.data.id;
+    let companyId = null;
+    let roleId = null;
+    try {
+      const createdCompany = await req('POST', '/api/companies', {
+        name: 'E2E Entegrasyon Teknoloji A.Ş.',
+        sector_id: 1,
+        city: 'Trabzon',
+        company_size: 'startup',
+        website: 'https://e2e-test.example.com',
+      });
+      assert.equal(createdCompany.status, 201);
+      assert.ok(createdCompany.json.data.sector_name, 'POST yanıtında sector_name dönmeli');
+      companyId = createdCompany.json.data.id;
 
-    const filteredComp = await req('GET', '/api/companies?sector_id=1&city=Trabzon&company_size=startup&q=Entegrasyon');
-    assert.equal(filteredComp.status, 200);
-    assert.ok(filteredComp.json.data.some((c) => c.id === companyId));
+      const singleComp = await req('GET', `/api/companies/${companyId}`);
+      assert.equal(singleComp.status, 200);
+      assert.equal(singleComp.json.data.name, 'E2E Entegrasyon Teknoloji A.Ş.');
 
-    const updatedComp = await req('PUT', `/api/companies/${companyId}`, { city: 'İzmir', company_size: 'small' });
-    assert.equal(updatedComp.status, 200);
-    assert.equal(updatedComp.json.data.city, 'İzmir');
+      const filteredComp = await req('GET', '/api/companies?sector_id=1&city=Trabzon&company_size=startup&q=Entegrasyon');
+      assert.equal(filteredComp.status, 200);
+      assert.ok(filteredComp.json.data.some((c) => c.id === companyId));
 
-    const createdRole = await req('POST', '/api/roles', {
-      sector_id: 1,
-      title: 'E2E Test Mühendisi',
-      description: 'Entegrasyon testi için geçici pozisyon',
-      seniority_target: 'intern',
-    });
-    assert.equal(createdRole.status, 201);
-    const roleId = createdRole.json.data.id;
+      const updatedComp = await req('PUT', `/api/companies/${companyId}`, { city: 'İzmir', company_size: 'small' });
+      assert.equal(updatedComp.status, 200);
+      assert.equal(updatedComp.json.data.city, 'İzmir');
+      assert.ok(updatedComp.json.data.sector_name, 'PUT yanıtında sector_name dönmeli');
 
-    const filteredRoles = await req('GET', '/api/roles?sector_id=1&seniority_target=intern&q=E2E');
-    assert.equal(filteredRoles.status, 200);
-    assert.ok(filteredRoles.json.data.some((r) => r.id === roleId));
+      const createdRole = await req('POST', '/api/roles', {
+        sector_id: 1,
+        title: 'E2E Test Mühendisi',
+        description: 'Entegrasyon testi için geçici pozisyon',
+        seniority_target: 'intern',
+      });
+      assert.equal(createdRole.status, 201);
+      assert.ok(createdRole.json.data.sector_name);
+      roleId = createdRole.json.data.id;
 
-    const delRole = await req('DELETE', `/api/roles/${roleId}`);
-    assert.equal(delRole.status, 200);
-    const delComp = await req('DELETE', `/api/companies/${companyId}`);
-    assert.equal(delComp.status, 200);
+      const updatedRole = await req('PUT', `/api/roles/${roleId}`, { seniority_target: 'junior' });
+      assert.equal(updatedRole.status, 200);
+      assert.equal(updatedRole.json.data.seniority_target, 'junior');
 
-    const afterDel = await req('GET', `/api/companies/${companyId}`);
-    assert.equal(afterDel.status, 404);
-    return `company#${companyId} ve role#${roleId} oluşturuldu, filtrelendi, güncellendi, silindi`;
+      const filteredRoles = await req('GET', '/api/roles?sector_id=1&seniority_target=junior&q=E2E');
+      assert.equal(filteredRoles.status, 200);
+      assert.ok(filteredRoles.json.data.some((r) => r.id === roleId));
+
+      const delRole = await req('DELETE', `/api/roles/${roleId}`);
+      assert.equal(delRole.status, 200);
+      roleId = null;
+
+      const delComp = await req('DELETE', `/api/companies/${companyId}`);
+      assert.equal(delComp.status, 200);
+      const deletedCompanyId = companyId;
+      companyId = null;
+
+      const afterDel = await req('GET', `/api/companies/${deletedCompanyId}`);
+      assert.equal(afterDel.status, 404);
+      return `company#${deletedCompanyId} ve rol oluşturuldu, güncellendi, filtrelendi, silindi`;
+    } finally {
+      if (roleId) await req('DELETE', `/api/roles/${roleId}`);
+      if (companyId) await req('DELETE', `/api/companies/${companyId}`);
+    }
   });
 
   // E2E-03: Yetkinlik sözlüğü CRUD + filtreleme + duplicate (409) kontrolü
   await scenario('E2E-03', 'Yetkinlik sözlüğü CRUD, filtreleme ve tekillik (409) kontrolü', async () => {
-    const c1 = await req('POST', '/api/skills', {
-      name: 'E2E-Playwright',
-      category: 'tool',
-      description: 'Uçtan uca test aracı',
-    });
-    assert.equal(c1.status, 201);
-    const skillId = c1.json.data.id;
+    let skillId = null;
+    try {
+      const c1 = await req('POST', '/api/skills', {
+        name: 'E2E-Playwright',
+        category: 'tool',
+        description: 'Uçtan uca test aracı',
+      });
+      assert.equal(c1.status, 201);
+      skillId = c1.json.data.id;
 
-    const dup = await req('POST', '/api/skills', { name: 'E2E-Playwright', category: 'tool' });
-    assert.equal(dup.status, 409);
-    assert.ok(dup.json.error, 'Türkçe hata mesajı bekleniyor');
+      const dup = await req('POST', '/api/skills', { name: 'e2e-playwright', category: 'tool' });
+      assert.equal(dup.status, 409);
+      assert.ok(dup.json.error, 'Türkçe hata mesajı bekleniyor');
 
-    const list = await req('GET', '/api/skills?category=tool&q=Playwright');
-    assert.equal(list.status, 200);
-    assert.ok(list.json.data.some((s) => s.id === skillId));
+      const single = await req('GET', `/api/skills/${skillId}`);
+      assert.equal(single.status, 200);
 
-    const upd = await req('PUT', `/api/skills/${skillId}`, { description: 'Güncellenmiş açıklama' });
-    assert.equal(upd.status, 200);
-    assert.equal(upd.json.data.description, 'Güncellenmiş açıklama');
+      const list = await req('GET', '/api/skills?category=tool&q=Playwright');
+      assert.equal(list.status, 200);
+      assert.ok(list.json.data.some((s) => s.id === skillId));
 
-    const del = await req('DELETE', `/api/skills/${skillId}`);
-    assert.equal(del.status, 200);
-    return `skill#${skillId} CRUD + 409 tekillik engeli doğrulandı`;
+      const upd = await req('PUT', `/api/skills/${skillId}`, { description: 'Güncellenmiş açıklama' });
+      assert.equal(upd.status, 200);
+      assert.equal(upd.json.data.description, 'Güncellenmiş açıklama');
+
+      const del = await req('DELETE', `/api/skills/${skillId}`);
+      assert.equal(del.status, 200);
+      const deletedId = skillId;
+      skillId = null;
+      return `skill#${deletedId} CRUD + büyük/küçük harf duyarsız 409 tekillik engeli doğrulandı`;
+    } finally {
+      if (skillId) await req('DELETE', `/api/skills/${skillId}`);
+    }
   });
 
-  // E2E-04: Staj kaydı yaşam döngüsü + negatif validasyonlar
-  await scenario('E2E-04', 'Staj kaydı oluşturma, çoklu filtreleme, güncelleme, silme ve hata denetimi', async () => {
-    // Negatif: bitiş tarihi başlangıçtan önce
-    const badDate = await req('POST', '/api/internships', {
-      student_id: 1, company_id: 1, role_id: 1,
-      start_date: '2026-08-10', end_date: '2026-07-01', work_mode: 'hybrid', status: 'planned',
-    });
-    assert.equal(badDate.status, 400);
+  // E2E-04: Staj kaydı yaşam döngüsü + kısmi PUT iş kuralı denetimi
+  await scenario('E2E-04', 'Staj kaydı oluşturma, çoklu filtreleme, kısmi PUT kısıtı ve silme', async () => {
+    let intId = null;
+    try {
+      const badDate = await req('POST', '/api/internships', {
+        student_id: 1, company_id: 1, role_id: 1,
+        start_date: '2026-08-10', end_date: '2026-07-01', work_mode: 'hybrid', status: 'planned',
+      });
+      assert.equal(badDate.status, 400);
 
-    // Pozitif oluşturma
-    const created = await req('POST', '/api/internships', {
-      student_id: 1, company_id: 1, role_id: 1,
-      start_date: '2026-07-01', end_date: '2026-08-15',
-      work_mode: 'hybrid', status: 'ongoing', overall_rating: 4, summary: 'E2E test stajı',
-    });
-    assert.equal(created.status, 201);
-    const intId = created.json.data.id;
+      // Pozitif oluşturma (ongoing + end_date null)
+      const created = await req('POST', '/api/internships', {
+        student_id: 1, company_id: 1, role_id: 1,
+        start_date: '2026-07-01', end_date: null,
+        work_mode: 'hybrid', status: 'ongoing', overall_rating: 4, summary: 'E2E test stajı',
+      });
+      assert.equal(created.status, 201);
+      assert.ok(created.json.data.student_name && created.json.data.company_name);
+      intId = created.json.data.id;
 
-    const filtered = await req('GET', '/api/internships?student_id=1&company_id=1&status=ongoing&work_mode=hybrid');
-    assert.equal(filtered.status, 200);
-    assert.ok(filtered.json.data.some((i) => i.id === intId));
+      // Kısmi PUT: end_date NULL iken yalnızca status='completed' göndermek reddedilmeli
+      const invalidComplete = await req('PUT', `/api/internships/${intId}`, { status: 'completed' });
+      assert.equal(invalidComplete.status, 400);
 
-    const updated = await req('PUT', `/api/internships/${intId}`, { status: 'completed', overall_rating: 5 });
-    assert.equal(updated.status, 200);
-    assert.equal(updated.json.data.status, 'completed');
-    assert.equal(updated.json.data.overall_rating, 5);
+      const filtered = await req('GET', '/api/internships?student_id=1&company_id=1&status=ongoing&work_mode=hybrid');
+      assert.equal(filtered.status, 200);
+      assert.ok(filtered.json.data.some((i) => i.id === intId));
 
-    const del = await req('DELETE', `/api/internships/${intId}`);
-    assert.equal(del.status, 200);
-    return `internship#${intId} tam akış + tarih kısıtı (400) doğrulandı`;
+      // Geçerli tamamlama (end_date ile)
+      const updated = await req('PUT', `/api/internships/${intId}`, {
+        status: 'completed', end_date: '2026-08-15', overall_rating: 5,
+      });
+      assert.equal(updated.status, 200);
+      assert.equal(updated.json.data.status, 'completed');
+      assert.equal(updated.json.data.overall_rating, 5);
+
+      // Tamamlanmış kaydın end_date'ini null'a çekmek reddedilmeli
+      const clearEndDate = await req('PUT', `/api/internships/${intId}`, { end_date: null });
+      assert.equal(clearEndDate.status, 400);
+
+      const del = await req('DELETE', `/api/internships/${intId}`);
+      assert.equal(del.status, 200);
+      const deletedId = intId;
+      intId = null;
+      return `internship#${deletedId} tam akış + kısmi PUT completed/end_date kısıtı doğrulandı`;
+    } finally {
+      if (intId) await req('DELETE', `/api/internships/${intId}`);
+    }
   });
 
   // E2E-05: Skill-gap analizi (pozisyon ve sektör hedefleri + hatalı istekler)
@@ -180,6 +233,9 @@ try {
     const both = await req('GET', '/api/reports/skill-gap?student_id=1&role_id=1&sector_id=1');
     assert.equal(both.status, 400);
 
+    const advisorTarget = await req('GET', '/api/reports/skill-gap?student_id=7&role_id=1');
+    assert.equal(advisorTarget.status, 404);
+
     const notFound = await req('GET', '/api/reports/skill-gap?student_id=9999&role_id=1');
     assert.equal(notFound.status, 404);
     return `role hazırlık %${rd.summary.readiness_score_pct}, sector hazırlık %${bySector.json.data.summary.readiness_score_pct}`;
@@ -192,14 +248,23 @@ try {
     assert.ok(topAll.json.data.items.length > 0);
     assert.ok(topAll.json.data.summary.insight.length > 0);
 
+    // limit=3 ile summary.critical_skill_count kesilmemeli
+    const topSmall = await req('GET', '/api/reports/top-skills?limit=3');
+    assert.equal(topSmall.status, 200);
+    assert.equal(topSmall.json.data.items.length, 3);
+    assert.equal(topSmall.json.data.summary.critical_skill_count, topAll.json.data.summary.critical_skill_count);
+
     const topFiltered = await req('GET', '/api/reports/top-skills?sector_id=1&category=technical&limit=5');
     assert.equal(topFiltered.status, 200);
     assert.ok(topFiltered.json.data.items.every((i) => i.category === 'technical'));
 
+    const badLimit = await req('GET', '/api/reports/top-skills?limit=51');
+    assert.equal(badLimit.status, 400);
+
     const gaps = await req('GET', '/api/reports/student-gaps?sector_id=1');
     assert.equal(gaps.status, 200);
     assert.ok(gaps.json.data.most_common_gaps.length > 0);
-    assert.ok(gaps.json.data.student_readiness.length > 0);
+    assert.ok(gaps.json.data.student_readiness.length >= 10);
 
     const badCat = await req('GET', '/api/reports/top-skills?category=gecersiz');
     assert.equal(badCat.status, 400);
@@ -210,13 +275,13 @@ try {
   await scenario('E2E-07', 'Çoklu tablo JOIN filtreleme uç noktaları (/api/explore/*)', async () => {
     const meta = await req('GET', '/api/explore/meta');
     assert.equal(meta.status, 200);
-    assert.ok(meta.json.data.sectors.length >= 4 && meta.json.data.skills.length >= 10);
+    assert.ok(meta.json.data.sectors.length >= 5 && meta.json.data.skills.length >= 20);
 
     const roleSkills = await req('GET', '/api/explore/role-skills?sector_id=1&importance=must_have&min_level=3');
     assert.equal(roleSkills.status, 200);
     assert.ok(roleSkills.json.count > 0);
 
-    const studentSkills = await req('GET', '/api/explore/student-skills?category=technical&min_level=3');
+    const studentSkills = await req('GET', '/api/explore/student-skills?student_id=9&category=technical&min_level=3');
     assert.equal(studentSkills.status, 200);
     assert.ok(studentSkills.json.count > 0);
 
@@ -228,6 +293,37 @@ try {
     assert.equal(badLevel.status, 400);
     return `role-skills=${roleSkills.json.count}, student-skills=${studentSkills.json.count}, internship-skills=${internshipSkills.json.count}`;
   });
+
+  // E2E-08: Demo uç durumları (%100 tam hazır, %0 başlangıç ve yetkinliksiz yeni rol)
+  await scenario('E2E-08', 'Demo uç durumları (%100 hazır, %0 başlangıç ve yetkinliksiz pozisyon)', async () => {
+    const fullReady = await req('GET', '/api/reports/skill-gap?student_id=9&role_id=2');
+    assert.equal(fullReady.status, 200);
+    assert.equal(fullReady.json.data.summary.readiness_score_pct, 100);
+    assert.equal(fullReady.json.data.missing_skills.length, 0);
+
+    const zeroSkill = await req('GET', '/api/reports/skill-gap?student_id=12&role_id=1');
+    assert.equal(zeroSkill.status, 200);
+    assert.equal(zeroSkill.json.data.summary.readiness_score_pct, 0);
+    assert.equal(zeroSkill.json.data.matched_skills.length, 0);
+
+    // Yetkinlik haritası olmayan yeni pozisyon %100 yerine %0 dönmeli
+    let emptyRoleId = null;
+    try {
+      const created = await req('POST', '/api/roles', {
+        sector_id: 1, title: 'E2E Boş Yetkinlikli Pozisyon', seniority_target: 'intern',
+      });
+      assert.equal(created.status, 201);
+      emptyRoleId = created.json.data.id;
+
+      const emptyGap = await req('GET', `/api/reports/skill-gap?student_id=9&role_id=${emptyRoleId}`);
+      assert.equal(emptyGap.status, 200);
+      assert.equal(emptyGap.json.data.summary.total_required, 0);
+      assert.equal(emptyGap.json.data.summary.readiness_score_pct, 0);
+    } finally {
+      if (emptyRoleId) await req('DELETE', `/api/roles/${emptyRoleId}`);
+    }
+    return 'Öğrenci 07 (%100), Öğrenci 10 (%0) ve boş pozisyon (%0) doğrulandı';
+  });
 } finally {
   server.close();
   await pool.end();
@@ -235,4 +331,4 @@ try {
 
 const passed = results.filter((r) => r.pass).length;
 console.log(`\nÖzet: ${passed}/${results.length} uçtan uca senaryo geçti.`);
-if (passed !== results.length) process.exit(1);
+if (passed !== results.length) process.exitCode = 1;

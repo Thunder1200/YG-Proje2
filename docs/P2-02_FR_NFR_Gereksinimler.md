@@ -12,7 +12,7 @@
 
 Bu doküman, sistemin ne yapması gerektiğini (fonksiyonel gereksinimler, FR) ve nasıl olması gerektiğini (fonksiyonel olmayan gereksinimler, NFR) listeler. Her FR, P2-01'deki bir kullanıcı hikâyesine bağlanır ve test edilebilir bir kabul kriteri içerir.
 
-Staj, firma ve yetkinlik kayıtları için ekleme, listeleme, güncelleme ve silme (CRUD) işlemleri yapılır. Sektör ve pozisyon için ekleme ve listeleme yapılır; bu iki varlığın güncelleme ve silme işlemleri ileri sürüme bırakılmıştır. Bir kayıt başka bir kayda bağlıysa silme engellenir ve bağlı kayıtların durumu hata mesajında belirtilir.
+Staj, firma, pozisyon ve yetkinlik kayıtları için ekleme, listeleme, güncelleme ve silme (CRUD) işlemleri yapılır; sektör tanımları sabit katalog olarak `seed.sql` ile yüklenip listelenir (sektör yazma işlemleri ileri sürüme bırakılmıştır). Bir kayıt başka bir kayda bağlıysa silme engellenir ve durum Türkçe hata mesajıyla belirtilir.
 
 ## 2. Fonksiyonel Gereksinimler (FR)
 
@@ -42,7 +42,7 @@ Staj, firma ve yetkinlik kayıtları için ekleme, listeleme, güncelleme ve sil
 |---|---|---|---|
 | FR-11 | Danışman, bir sektör seçerek o sektördeki öğrencilerin güçlü ve eksik yetkinliklerini toplu görür. | Her öğrenci için yetkinlikler "Yeterli" ve "Eksik" olarak ayrı listelenir. Sonuç boşsa bilgi mesajı görünür. | US-05 |
 | FR-12 | Sistem, öğrenci ve staj verisine göre filtreleme yapar (sektör, firma, yetkinlik, seviye). | En az dört filtre tek tek ve birlikte uygulanabilir. Sonuç yoksa "Bu kriterlere uyan kayıt bulunamadı" mesajı görünür. | US-05 |
-| FR-13 | Danışman, "En çok talep edilen yetkinlikler" raporunu görür. | Yetkinlikler, pozisyonlardaki zorunlu kullanım sayısına göre çoktan aza sıralıdır. | US-06 |
+| FR-13 | Danışman, "En çok talep edilen yetkinlikler" raporunu görür. | Yetkinlikler, toplam talep eden pozisyon sayısı (`role_demand_count`), zorunlu (`must_have`) kullanım sayısı ve staj kullanımına göre çoktan aza sıralıdır. | US-06 |
 | FR-14 | Danışman, "Öğrenci yetkinlik boşlukları" raporunu görür. | Her öğrenci için eksik yetkinlik sayısı gösterilir. | US-06 |
 
 ### 2.4 Staj kaydı kuralları (FR-05)
@@ -71,7 +71,7 @@ Staj kaydını öğrenci oluşturur, listeler, günceller ve siler. Kayıt şu k
 |---|---|---|
 | NFR-01 | Veri bütünlüğü: Var olmayan firma, sektör ya da yetkinliğe bağlı kayıt oluşturulamaz. | Geçersiz referansla kayıt denendiğinde veritabanı ya da uygulama kaydı reddeder. |
 | NFR-02 | Hata mesajları açıklayıcıdır. | Eksik ya da hatalı girişte mesaj hangi alanın sorunlu olduğunu belirtir. |
-| NFR-03 | Raporlar makul sürede açılır. | 1000 öğrenci kaydıyla raporlar 3 saniye içinde açılır. *(Sayı öneridir, ekip onayı bekleniyor.)* |
+| NFR-03 | Raporlar makul sürede açılır. | 1000 öğrenci kaydıyla raporlar 3 saniye içinde açılır. |
 | NFR-04 | Güvenlik: Kullanıcı girdisi SQL metnine doğrudan eklenmez, şifreler düz metin olarak saklanmaz. | Parametreli sorgu kullanılır. Şifre alanında özet (hash) değeri saklanır. |
 | NFR-05 | Test verileri sentetiktir. | Veritabanındaki tüm kişi, firma ve öğrenci kayıtları uydurma ya da anonimleştirilmiştir. |
 
@@ -79,24 +79,24 @@ Staj kaydını öğrenci oluşturur, listeler, günceller ve siler. Kayıt şu k
 
 Aşağıdaki konular ekipte karara bağlandı. Dokümandaki kurallar bu kararlara göre yazıldı.
 
-1. **Staj kaydında pozisyon zorunludur.** Staj formunda ve API'de zorunlu alan olarak uygulanır. Veritabanında pozisyon alanı boş bırakılabilir kalır, bu bir şema ayrıntısıdır (P2-03). Pozisyon silinirse staj kaydı korunur ve pozisyon boşalır.
+1. **Staj kaydında pozisyon:** Veritabanında ve API/arayüzde isteğe bağlı (`ON DELETE SET NULL`) tutulur; ancak bir pozisyon seçilirse firmanın bağlı olduğu sektöre ait olması hem arayüzde hem veritabanı tetikleyicisinde (`chk_internships_sector_match`) zorunlu tutulur. Pozisyon silinirse staj kaydı korunur ve pozisyon alanı boşalır.
 2. **Kullanılan yetkinlik silinemez.** Yetkinliğe bağlı öğrenci kaydı, pozisyon beklentisi ya da staj kaydı varsa silme engellenir. Bu kural veritabanında `ON DELETE RESTRICT` ile uygulanır. Şema değişikliği P2-06 tarafından yapılır.
 3. **Hesap açma:** Kendi kayıt ekranı ve e-posta doğrulaması kapsam dışıdır. Demo hesapları `seed.sql` ve admin üzerinden hazırlanır. İleride kayıt eklenirse yalnızca temel format ve tekillik kontrolü yapılır.
 4. **Staj değerlendirmesi:** Staj formunda opsiyonel alan olarak bulunur. Analiz ve raporlarda kullanılmaz. Zaman yetmezse tamamen kapsam dışı bırakılır.
 
 Staj kaydını öğrenci girer.
 
-## 5. İzlenebilirlik Özeti
+## 5. İzlenebilirlik Özeti ve v1 Gerçekleşme Durumu
 
-| Hikâye | Bağlı FR |
-|---|---|
-| US-01 | FR-01, FR-02, FR-03 |
-| US-02 | FR-04 |
-| US-03 | FR-05 |
-| US-04 | FR-06, FR-07, FR-08, FR-09, FR-10 |
-| US-05 | FR-11, FR-12 |
-| US-06 | FR-13, FR-14 |
-| Tüm hikâyeler | FR-15 |
+| Hikâye | Bağlı FR | v1 Durumu | İlgili Uç Nokta / Ekran |
+|---|---|---|---|
+| US-01 | FR-01, FR-02, FR-03 | Kısmi (Veri modeli + okuma/JOIN aktif; profil yazma ekranı v2) | `seed.sql`, `/api/explore/student-skills`, `ExploreView.vue` |
+| US-02 | FR-04 | ✅ Uygulandı | `/api/reports/skill-gap`, `GapView.vue`, `GapResult.vue` |
+| US-03 | FR-05 | ✅ Uygulandı | `/api/internships`, `InternshipsView.vue` |
+| US-04 | FR-06, FR-07, FR-08, FR-09, FR-10 | ✅ Uygulandı *(FR-06/FR-09 katalog yazma ekranı v2)* | `/api/companies`, `/api/roles`, `/api/skills`, `CompaniesView`, `RolesView`, `SkillsView` |
+| US-05 | FR-11, FR-12 | ✅ Uygulandı | `/api/explore/*`, `/api/reports/student-gaps`, `ExploreView.vue` |
+| US-06 | FR-13, FR-14 | ✅ Uygulandı | `/api/reports/top-skills`, `/api/reports/student-gaps`, `ReportsView.vue` |
+| Tüm hikâyeler | FR-15 | Kapsam dışı (v2 — oturum açma yerine rol bazlı yan menü ayrımı) | `App.vue`, `router.js` |
 
 ## 6. Sürüm Notu
 

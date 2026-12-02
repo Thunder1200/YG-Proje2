@@ -1,4 +1,5 @@
 import { query } from '../db/pool.js';
+import { escapeLikePattern } from '../middleware/errorHandler.js';
 
 const UPDATABLE_COLUMNS = ['name', 'sector_id', 'city', 'company_size', 'website'];
 
@@ -11,16 +12,16 @@ export async function findAllCompanies(filters = {}) {
     conditions.push(`c.sector_id = $${params.length}`);
   }
   if (filters.city) {
-    params.push(`%${filters.city}%`);
-    conditions.push(`c.city ILIKE $${params.length}`);
+    params.push(`%${escapeLikePattern(filters.city)}%`);
+    conditions.push(`c.city ILIKE $${params.length} ESCAPE '\\'`);
   }
   if (filters.company_size) {
     params.push(filters.company_size);
     conditions.push(`c.company_size = $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
-    conditions.push(`c.name ILIKE $${params.length}`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
+    conditions.push(`c.name ILIKE $${params.length} ESCAPE '\\'`);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -54,11 +55,11 @@ export async function createCompany({ name, sector_id, city, company_size, websi
   const sql = `
     INSERT INTO companies (name, sector_id, city, company_size, website)
     VALUES ($1, $2, $3, $4, $5)
-    RETURNING id, name, sector_id, city, company_size, website, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, [name, sector_id, city, company_size, website]);
-  return result.rows[0];
+  return findCompanyById(result.rows[0].id);
 }
 
 export async function updateCompany(id, data) {
@@ -81,11 +82,12 @@ export async function updateCompany(id, data) {
     UPDATE companies
     SET ${setClauses.join(', ')}
     WHERE id = $${params.length}
-    RETURNING id, name, sector_id, city, company_size, website, created_at
+    RETURNING id
   `;
 
   const result = await query(sql, params);
-  return result.rows[0] || null;
+  if (!result.rows[0]) return null;
+  return findCompanyById(result.rows[0].id);
 }
 
 export async function deleteCompany(id) {

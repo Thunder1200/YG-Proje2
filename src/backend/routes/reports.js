@@ -6,17 +6,14 @@ import {
   getTopDemandedSkills,
   getStudentSkillGaps,
 } from '../repositories/reportRepository.js';
-import { HttpError, parsePositiveInt } from '../middleware/errorHandler.js';
+import {
+  ALLOWED_SKILL_CATEGORIES,
+  HttpError,
+  parseEnum,
+  parsePositiveInt,
+} from '../middleware/errorHandler.js';
 
 const router = Router();
-
-const ALLOWED_SKILL_CATEGORIES = new Set([
-  'technical',
-  'tool',
-  'soft_skill',
-  'language',
-  'methodology',
-]);
 
 // Arayüz seçim kutuları (öğrenci, sektör, pozisyon)
 router.get('/options', async (req, res, next) => {
@@ -75,14 +72,7 @@ router.get('/top-skills', async (req, res, next) => {
       filters.sector_id = parsePositiveInt(req.query.sector_id, 'sector_id');
     }
     if (req.query.category !== undefined && req.query.category !== '') {
-      const cat = String(req.query.category).trim();
-      if (!ALLOWED_SKILL_CATEGORIES.has(cat)) {
-        throw new HttpError(
-          400,
-          'Geçersiz category değeri. İzin verilenler: technical, tool, soft_skill, language, methodology.'
-        );
-      }
-      filters.category = cat;
+      filters.category = parseEnum(req.query.category, ALLOWED_SKILL_CATEGORIES, 'category');
     }
     if (req.query.limit !== undefined && req.query.limit !== '') {
       const parsedLimit = parsePositiveInt(req.query.limit, 'limit');

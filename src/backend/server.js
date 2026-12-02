@@ -11,9 +11,29 @@ async function startServer() {
       console.log(`API sunucusu http://localhost:${PORT} adresinde çalışıyor.`);
     });
 
-    const shutdown = async () => {
+    server.on('error', (err) => {
+      console.error(`Sunucu dinleme hatası (port ${PORT}):`, err.message);
+      process.exit(1);
+    });
+
+    let shuttingDown = false;
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+
+      const forceExitTimer = setTimeout(() => {
+        console.error('Zorunlu kapanış zaman aşımı (5 sn) aşıldı.');
+        process.exit(1);
+      }, 5000);
+      forceExitTimer.unref();
+
       server.close(async () => {
-        await pool.end();
+        try {
+          await pool.end();
+        } catch (err) {
+          console.error('Havuz kapatma hatası:', err.message);
+        }
+        clearTimeout(forceExitTimer);
         process.exit(0);
       });
     };
