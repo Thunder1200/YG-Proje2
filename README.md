@@ -255,15 +255,15 @@ npm run dev
 ```
 Tarayıcıda **`http://localhost:5173`** adresini açın.
 
-### Windows Hızlı Başlatma Betikleri (`scripts/`)
-`src/backend/.env` dosyasını hazırlayıp bağımlılıkları (`npm install`) bir kez kurduktan sonra Windows kullanıcıları tüm işlemleri `scripts/` klasöründen tek tıkla yönetebilir:
+### Hızlı Başlatma Betikleri (`scripts/` — Windows, macOS & Linux)
+`src/backend/.env` dosyasını hazırlayıp bağımlılıkları (`npm install`) bir kez kurduktan sonra `scripts/` klasöründeki hazır betiklerle tüm işlemleri tek adımda yönetebilirsiniz (Windows için `.bat`, macOS/Linux için `.sh`):
 
-| Betik | İşlev |
-| --- | --- |
-| `scripts/projeyi-baslat.bat` | Backend (`:3000`) ve Frontend (`:5173`) sunucularını başlatır, tarayıcıyı açar |
-| `scripts/projeyi-durdur.bat` | Açık sunucu pencerelerini temiz şekilde sonlandırır |
-| `scripts/testleri-calistir.bat` | `yg_test` üzerinde tüm `186` otomatik testi çalıştırıp sonucu raporlar |
-| `scripts/veritabanini-sifirla.bat` | `yg_proje2` ve `yg_test` veritabanlarını `schema.sql` + `seed.sql` ile sıfırlar |
+| Windows (`.bat`) | macOS / Linux (`.sh`) | İşlev |
+| --- | --- | --- |
+| `scripts/projeyi-baslat.bat` | `./scripts/projeyi-baslat.sh` | Backend (`:3000`) ve Frontend (`:5173`) sunucularını başlatır, tarayıcıyı açar |
+| `scripts/projeyi-durdur.bat` | `./scripts/projeyi-durdur.sh` | Açık sunucu süreçlerini temiz şekilde sonlandırır |
+| `scripts/testleri-calistir.bat` | `./scripts/testleri-calistir.sh` | `yg_test` üzerinde tüm `186` otomatik testi çalıştırıp sonucu raporlar |
+| `scripts/veritabanini-sifirla.bat` | `./scripts/veritabanini-sifirla.sh` | `yg_proje2` ve `yg_test` veritabanlarını `schema.sql` + `seed.sql` ile sıfırlar |
 
 ---
 
@@ -323,11 +323,11 @@ YG-Proje2/
 │   └── entegrasyon-test-raporu.md
 ├── presentation/                           # Sunum materyalleri ve canlı ekran görüntüleri
 │   └── screenshots/                        # 4 yüksek çözünürlüklü uygulama ekran görüntüsü
-├── scripts/                                # Windows tek tıkla başlatma, test ve DB sıfırlama betikleri (.bat)
-│   ├── projeyi-baslat.bat
-│   ├── projeyi-durdur.bat
-│   ├── testleri-calistir.bat
-│   └── veritabanini-sifirla.bat
+├── scripts/                                # Tek adımda başlatma, test ve DB sıfırlama betikleri (Windows .bat / macOS & Linux .sh)
+│   ├── projeyi-baslat.bat & .sh
+│   ├── projeyi-durdur.bat & .sh
+│   ├── testleri-calistir.bat & .sh
+│   └── veritabanini-sifirla.bat & .sh
 └── src/
     ├── db/
     │   ├── schema.sql                      # 9 tablolu 3NF PostgreSQL DDL ve kısıtlar
