@@ -244,6 +244,16 @@ npm run dev
 ```
 Tarayıcıda **`http://localhost:5173`** adresini açın.
 
+### Windows Hızlı Başlatma Betikleri (`scripts/`)
+`src/backend/.env` dosyasını hazırlayıp bağımlılıkları (`npm install`) bir kez kurduktan sonra Windows kullanıcıları tüm işlemleri `scripts/` klasöründen tek tıkla yönetebilir:
+
+| Betik | İşlev |
+| --- | --- |
+| `scripts/projeyi-baslat.bat` | Backend (`:3000`) ve Frontend (`:5173`) sunucularını başlatır, tarayıcıyı açar |
+| `scripts/projeyi-durdur.bat` | Açık sunucu pencerelerini temiz şekilde sonlandırır |
+| `scripts/testleri-calistir.bat` | `yg_test` üzerinde tüm `186` otomatik testi çalıştırıp sonucu raporlar |
+| `scripts/veritabanini-sifirla.bat` | `yg_proje2` ve `yg_test` veritabanlarını `schema.sql` + `seed.sql` ile sıfırlar |
+
 ---
 
 ## Test ve Kalite Güvencesi
@@ -300,7 +310,13 @@ YG-Proje2/
 │   ├── butunluk-testleri.md
 │   ├── guvenlik-ve-veri-notu.md
 │   └── entegrasyon-test-raporu.md
-├── presentation/                           # Sunum materyalleri ve ekran görüntüleri
+├── presentation/                           # Sunum materyalleri ve canlı ekran görüntüleri
+│   └── screenshots/                        # 4 yüksek çözünürlüklü uygulama ekran görüntüsü
+├── scripts/                                # Windows tek tıkla başlatma, test ve DB sıfırlama betikleri (.bat)
+│   ├── projeyi-baslat.bat
+│   ├── projeyi-durdur.bat
+│   ├── testleri-calistir.bat
+│   └── veritabanini-sifirla.bat
 └── src/
     ├── db/
     │   ├── schema.sql                      # 9 tablolu 3NF PostgreSQL DDL ve kısıtlar
@@ -345,7 +361,14 @@ YG-Proje2/
 
 - **Yerel Demo Adresi:** `http://localhost:5173` *(API Sağlık Kontrolü: `http://localhost:3000/api/health`)*
 - **Veri Gizliliği:** Tüm başlangıç verileri (`src/db/seed.sql`) sentetik ve anonimdir (`10` öğrenci, `1` danışman, `1` admin, `5` sektör, `8` firma, `11` pozisyon, `20` yetkinlik, `10` staj kaydı — toplam `223` kayıt; RFC 2606 `@example.com`); gerçek kişi veya kurum verisi içermez.
-- **Ekran Görüntüleri:** Final sunumu (`presentation/`) aşamasında eklenecektir.
+
+| Yetkinlik Boşluğu Analizi (`Öğrenci`) | Koordinatör Raporları & KPI Özeti (`Danışman`) |
+| :---: | :---: |
+| ![Yetkinlik Boşluğu Analizi](presentation/screenshots/01-yetkinlik-boslugu-analizi.png) | ![Koordinatör Raporları](presentation/screenshots/02-koordinator-raporlari.png) |
+
+| Çoklu Tablo JOIN Filtreleme (`Keşfet`) | Firma Kataloğu & CRUD (`Admin`) |
+| :---: | :---: |
+| ![Çoklu Filtreleme JOIN](presentation/screenshots/03-coklu-filtreleme-join.png) | ![Firmalar Kataloğu](presentation/screenshots/04-firmalar-katalog.png) |
 
 ---
 
