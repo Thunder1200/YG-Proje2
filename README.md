@@ -15,12 +15,12 @@
 
 <p>
   <a href="#proje-amacı-ve-öne-çıkan-özellikler">Özellikler</a> &middot;
+  <a href="#ekip-ve-roller">Ekip</a> &middot;
   <a href="#sistem-mimarisi">Mimari</a> &middot;
   <a href="#veritabanı-tasarımı">Veritabanı</a> &middot;
   <a href="#api-uç-noktaları">API</a> &middot;
   <a href="#sıfırdan-kurulum">Kurulum</a> &middot;
-  <a href="#test-ve-kalite-güvencesi">Testler</a> &middot;
-  <a href="#ekip-ve-roller">Ekip</a>
+  <a href="#test-ve-kalite-güvencesi">Testler</a>
 </p>
 
 </div>
@@ -36,6 +36,17 @@
 - **Çoklu Tablo (JOIN) Keşif ve Filtreleme:** `Sektör–Pozisyon–Yetkinlik`, `Öğrenci–Yetkinlik` ve `Firma–Staj–Yetkinlik` ilişkilerini tek ekranda 3 sekmede dinamik filtrelerle sorgular.
 - **Katalog ve Staj Yönetimi (CRUD):** Firmalar, pozisyonlar, yetkinlik sözlüğü ve staj kayıtları için tam oluşturma, listeleme, güncelleme, silme ve çoklu filtreleme desteği sağlar.
 - **Veritabanı Katmanında Bütünlük ve Güvenlik:** 3NF/BCNF uyumlu 9 tablo, `PK`/`FK`/`UNIQUE`/`CHECK` kısıtları, `ON DELETE RESTRICT/CASCADE/SET NULL` kuralları ve `%100` parametreli (`$1, $2`) SQL sorguları kullanır.
+
+---
+
+## Ekip ve Roller
+
+| Ad Soyad | Rol | Sorumluluk Alanı |
+| --- | --- | --- |
+| **Onur Uzun** | Lider | Proje yönetimi, koordinasyon, veritabanı/backend mimarisi ve kod gözden geçirme |
+| **Sümeyye Erbay** | Analist | Gereksinim analizi, veri sözlüğü, normalizasyon ve çoklu JOIN filtreleme |
+| **Tunahan Akargül** | Test / Kalite | ER/şema dokümantasyonu, bütünlük ve SQL Injection otomatik testleri |
+| **Fatih Ulupınar** | Dokümantasyon / Sunum | Vue 3 arayüz geliştirme, entegrasyon test raporu ve sunum hazırlığı |
 
 ---
 
@@ -377,14 +388,3 @@ YG-Proje2/
 - **Kimlik Doğrulama (Auth/RBAC):** Bu sürümde oturum açma ve şifre doğrulama bilinçli olarak kapsam dışındadır; yan menüdeki roller arayüz navigasyon ayrımı sağlar.
 - **Ara Tablo Yazma Ekranları:** Öğrenci yetkinlik profili (`student_skills`) ve pozisyon beklenti haritası (`role_skills`) şu an `seed.sql` ile yüklenmekte olup arayüz üzerinden düzenleme ekranları bir sonraki sürüm için planlanmıştır.
 - **Harici Firma Portalı:** Firma temsilcilerinin sisteme doğrudan giriş yapması veya aday araması kapsam dışındadır; firma/pozisyon beklentileri veri tutarlılığı için `Admin` üzerinden yönetilir.
-
----
-
-## Ekip ve Roller
-
-| Ad Soyad | Rol | Sorumluluk Alanı |
-| --- | --- | --- |
-| **Onur Uzun** | Lider | Proje yönetimi, koordinasyon, veritabanı/backend mimarisi ve kod gözden geçirme |
-| **Sümeyye Erbay** | Analist | Gereksinim analizi, veri sözlüğü, normalizasyon ve çoklu JOIN filtreleme |
-| **Tunahan Akargül** | Test / Kalite | ER/şema dokümantasyonu, bütünlük ve SQL Injection otomatik testleri |
-| **Fatih Ulupınar** | Dokümantasyon / Sunum | Vue 3 arayüz geliştirme, entegrasyon test raporu ve sunum hazırlığı |
