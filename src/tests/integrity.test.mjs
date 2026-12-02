@@ -9,10 +9,7 @@
 // Çıktı: konsola özet tablo + --json bayrağıyla ham sonuç JSON'u.
 
 import http from 'node:http';
-import { createRequire } from 'node:module';
 
-const require = createRequire(new URL('../backend/package.json', import.meta.url));
-const pg = require('pg');
 process.env.PGDATABASE ??= 'yg_test';
 
 const { default: app } = await import('../backend/app.js');
@@ -64,7 +61,7 @@ const dbCases = [
           DELETE FROM skills WHERE name = 'FK Test Yetkinlik'` },
   { id: 'DB-FK-16', type: 'FK', title: 'ON DELETE RESTRICT: student_skills kaydında kullanılan yetkinliği silme', expect: ['23503', '23001'],
     sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
-          INSERT INTO student_skills (user_id, skill_id, proficiency_level) SELECT x.id, s.id, 3 FROM users x, skills s WHERE s.name = 'FK Test Yetkinlik' LIMIT 1;
+          INSERT INTO student_skills (user_id, skill_id, proficiency_level) SELECT x.id, s.id, 3 FROM users x, skills s WHERE x.role = 'student' AND s.name = 'FK Test Yetkinlik' LIMIT 1;
           DELETE FROM skills WHERE name = 'FK Test Yetkinlik'` },
   { id: 'DB-FK-17', type: 'FK', title: 'ON DELETE RESTRICT: internship_skills kaydında kullanılan yetkinliği silme', expect: ['23503', '23001'],
     sql: `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool');
@@ -119,8 +116,10 @@ const dbCases = [
     sql: `INSERT INTO student_skills (user_id, skill_id, proficiency_level) SELECT user_id, skill_id, 3 FROM student_skills LIMIT 1` },
   { id: 'DB-UQ-10', type: 'UNIQUE', title: 'internship_skills: aynı (internship_id, skill_id) çifti (bileşik PK)', expect: '23505',
     sql: `INSERT INTO internship_skills (internship_id, skill_id, usage_level) SELECT internship_id, skill_id, 3 FROM internship_skills LIMIT 1` },
+  { id: 'DB-UQ-11', type: 'UNIQUE', title: 'Büyük/küçük harf duyarsız yetkinlik tekilliği (vue.js)', expect: '23505',
+    sql: `INSERT INTO skills (name, category) VALUES ('vue.js', 'technical')` },
 
-  // --- CHECK ---
+  // --- CHECK & Domain Triggers ---
   { id: 'DB-CK-01', type: 'CHECK', title: 'Geçersiz kullanıcı rolü', expect: '23514',
     sql: `INSERT INTO users (full_name, email, password_hash, role) VALUES ('T', 'c@example.com', 'h', 'superuser')` },
   { id: 'DB-CK-02', type: 'CHECK', title: 'grade_level = 5 (1-4 dışı)', expect: '23514',
@@ -143,6 +142,18 @@ const dbCases = [
     sql: `INSERT INTO student_skills (user_id, skill_id, proficiency_level) VALUES (1, 1, 6)` },
   { id: 'DB-CK-11', type: 'CHECK', title: 'Geçerli staj kaydı (tüm kısıtlar sağlanır, pozitif)', expect: 'OK',
     sql: `INSERT INTO internships (student_id, company_id, start_date, end_date, work_mode, overall_rating) VALUES (1, 1, '2025-07-01', '2025-08-30', 'remote', 5)` },
+  { id: 'DB-CK-12', type: 'CHECK', title: 'Tamamlanan stajda end_date NULL olamaz', expect: '23514',
+    sql: `INSERT INTO internships (student_id, company_id, start_date, end_date, work_mode, status) VALUES (1, 1, '2025-07-01', NULL, 'remote', 'completed')` },
+  { id: 'DB-CK-13', type: 'CHECK', title: 'Danışman (advisor) adına staj kaydı açılamaz', expect: '23514',
+    sql: `INSERT INTO internships (student_id, company_id, start_date, work_mode) VALUES (7, 1, '2025-07-01', 'remote')` },
+  { id: 'DB-CK-14', type: 'CHECK', title: 'Stajda firma ve pozisyon sektörleri uyuşmalıdır', expect: '23514',
+    sql: `INSERT INTO internships (student_id, company_id, role_id, start_date, work_mode) VALUES (1, 1, 6, '2025-07-01', 'remote')` },
+  { id: 'DB-CK-15', type: 'CHECK', title: 'companies.website geçersiz şema (javascript:)', expect: '23514',
+    sql: `INSERT INTO companies (name, sector_id, city, company_size, website) VALUES ('XSS Firma', 1, 'Ankara', 'small', 'javascript:alert(1)')` },
+  { id: 'DB-CK-16', type: 'CHECK', title: 'advisor rolündeki kullanıcıya grade_level atanamaz', expect: '23514',
+    sql: `INSERT INTO users (full_name, email, password_hash, role, grade_level) VALUES ('Danışman Test', 'danisman.test@example.com', 'hash', 'advisor', 3)` },
+  { id: 'DB-CK-17', type: 'CHECK', title: 'skills.name yalnızca boşluklardan oluşamaz', expect: '23514',
+    sql: `INSERT INTO skills (name, category) VALUES ('   ', 'tool')` },
 ];
 
 async function runDbCase(c) {
@@ -159,7 +170,6 @@ async function runDbCase(c) {
       message = err.message;
       constraint = err.constraint || '';
     }
-    // Başarısız bir ifade transaction'ı iptal eder; doğrulama sorgusu için yeni transaction gerekir.
     let verifyNote = '';
     let verifyOk = true;
     if (c.verify && actual === 'OK') {
@@ -227,6 +237,22 @@ const apiCases = [
     rawBody: '{"name": ', expectStatus: 400 },
   { id: 'API-17', type: 'Pozitif', title: 'POST /api/companies — geçerli kayıt (pozitif)', method: 'POST', path: '/api/companies',
     body: { name: 'API Geçerli Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, expectStatus: 201 },
+  { id: 'API-22', type: 'Tip', title: 'POST /api/internships — geçersiz takvim tarihi (2026-02-31)', method: 'POST', path: '/api/internships',
+    body: { student_id: 1, company_id: 1, start_date: '2026-02-31', work_mode: 'remote' }, expectStatus: 400 },
+  { id: 'API-23', type: 'Sınır', title: 'GET /api/companies/9999999999 — 32-bit INT taşması', method: 'GET', path: '/api/companies/9999999999',
+    expectStatus: 400 },
+  { id: 'API-24', type: 'Sınır', title: 'POST /api/skills — 120 karakter aşımı', method: 'POST', path: '/api/skills',
+    body: { name: 'A'.repeat(130), category: 'tool' }, expectStatus: 400 },
+  { id: 'API-25', type: 'CHECK', title: 'POST /api/companies — javascript: website şeması reddi', method: 'POST', path: '/api/companies',
+    body: { name: 'API XSS Firma', sector_id: 1, city: 'Ankara', company_size: 'small', website: 'javascript:alert(1)' }, expectStatus: 400 },
+  { id: 'API-26', type: 'CHECK', title: 'POST /api/internships — danışman (id=7) adına staj reddi', method: 'POST', path: '/api/internships',
+    body: { student_id: 7, company_id: 1, start_date: '2026-07-01', work_mode: 'remote' }, expectStatus: 400 },
+  { id: 'API-27', type: 'CHECK', title: 'POST /api/internships — completed stajda end_date eksik', method: 'POST', path: '/api/internships',
+    body: { student_id: 1, company_id: 1, start_date: '2026-07-01', end_date: null, work_mode: 'remote', status: 'completed' }, expectStatus: 400 },
+  { id: 'API-28', type: 'Tip', title: 'POST /api/companies — boolean sector_id tip zorlaması reddi', method: 'POST', path: '/api/companies',
+    body: { name: 'Bool Firma', sector_id: true, city: 'Ankara', company_size: 'small' }, expectStatus: 400 },
+  { id: 'API-29', type: 'Sınır', title: 'POST /api/skills — 100KB üstü istek gövdesi (413)', method: 'POST', path: '/api/skills',
+    rawBody: JSON.stringify({ name: 'Büyük Gövde', category: 'tool', description: 'x'.repeat(120 * 1024) }), expectStatus: 413 },
 ];
 
 function request(port, method, path, body, rawBody) {
@@ -278,12 +304,11 @@ async function runApiCases(port) {
     const pass = res.status === c.expectStatus;
     results.push({
       layer: 'API', id: c.id, type: c.type, title: c.title,
-      input: `${c.method} ${path} ${c.rawBody ?? (body ? JSON.stringify(body) : '')}`.trim(),
+      input: `${c.method} ${path} ${(c.rawBody ? `[${c.rawBody.length}B]` : body ? JSON.stringify(body) : '')}`.trim(),
       expected: String(c.expectStatus), actual: String(res.status),
       message: [message, res.json?.constraint ? `constraint=${res.json.constraint}` : ''].filter(Boolean).join(' | '),
       pass,
     });
-    // Beklenmedik şekilde oluşan kayıtlar da dahil, 201 dönen her kayıt temizlenir.
     const table = path.split('/')[2];
     if (res.status === 201 && res.json?.data?.id && /^[a-z_]+$/.test(table)) {
       await pool.query(`DELETE FROM ${table === 'roles' ? 'career_roles' : table} WHERE id = $1`, [res.json.data.id]);

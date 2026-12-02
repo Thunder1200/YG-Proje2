@@ -18,7 +18,9 @@ async function request(method, url, body) {
 export function qs(params) {
   const p = new URLSearchParams();
   Object.entries(params || {}).forEach(([k, v]) => {
-    if (v !== '' && v !== null && v !== undefined) p.set(k, v);
+    if (v === null || v === undefined) return;
+    const val = typeof v === 'string' ? v.trim() : v;
+    if (val !== '') p.set(k, String(val));
   });
   const s = p.toString();
   return s ? `?${s}` : '';
@@ -30,4 +32,3 @@ export const api = {
   put: (url, body) => request('PUT', url, body),
   del: (url) => request('DELETE', url),
 };
-

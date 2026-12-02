@@ -6,7 +6,15 @@ import {
   updateCompany,
   deleteCompany,
 } from '../repositories/companyRepository.js';
-import { HttpError, parsePositiveInt, requireText } from '../middleware/errorHandler.js';
+import {
+  ALLOWED_COMPANY_SIZES,
+  HttpError,
+  parseEnum,
+  parseOptionalQueryText,
+  parseOptionalWebsite,
+  parsePositiveInt,
+  requireText,
+} from '../middleware/errorHandler.js';
 
 const router = Router();
 
@@ -16,9 +24,17 @@ router.get('/', async (req, res, next) => {
     if (req.query.sector_id !== undefined && req.query.sector_id !== '') {
       filters.sector_id = parsePositiveInt(req.query.sector_id, 'sector_id');
     }
-    if (req.query.city) filters.city = String(req.query.city).trim();
-    if (req.query.company_size) filters.company_size = String(req.query.company_size).trim();
-    if (req.query.q) filters.q = String(req.query.q).trim();
+    const city = parseOptionalQueryText(req.query.city, 'city', 80);
+    if (city) filters.city = city;
+    if (req.query.company_size !== undefined && req.query.company_size !== '') {
+      filters.company_size = parseEnum(
+        req.query.company_size,
+        ALLOWED_COMPANY_SIZES,
+        'company_size'
+      );
+    }
+    const q = parseOptionalQueryText(req.query.q, 'q', 120);
+    if (q) filters.q = q;
 
     const companies = await findAllCompanies(filters);
     res.json({ data: companies, count: companies.length });
@@ -43,23 +59,22 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const { name, sector_id, city, company_size, website } = req.body || {};
-    if (!name || sector_id === undefined || !city || !company_size) {
+    if (name === undefined || sector_id === undefined || city === undefined || company_size === undefined) {
       throw new HttpError(400, 'name, sector_id, city ve company_size alanları zorunludur.');
     }
-    requireText(name, 'name');
-    requireText(city, 'city');
-    requireText(company_size, 'company_size');
 
+    const cleanName = requireText(name, 'name', 160);
+    const cleanCity = requireText(city, 'city', 80);
+    const cleanSize = parseEnum(requireText(company_size, 'company_size'), ALLOWED_COMPANY_SIZES, 'company_size');
     const parsedSectorId = parsePositiveInt(sector_id, 'sector_id');
+    const cleanWebsite = parseOptionalWebsite(website);
+
     const created = await createCompany({
-      name: String(name).trim(),
+      name: cleanName,
       sector_id: parsedSectorId,
-      city: String(city).trim(),
-      company_size: String(company_size).trim(),
-      website:
-        website !== undefined && website !== null && String(website).trim() !== ''
-          ? String(website).trim()
-          : null,
+      city: cleanCity,
+      company_size: cleanSize,
+      website: cleanWebsite,
     });
     res.status(201).json({ data: created });
   } catch (err) {
@@ -75,14 +90,17 @@ router.put('/:id', async (req, res, next) => {
     if (payload.sector_id !== undefined) {
       payload.sector_id = parsePositiveInt(payload.sector_id, 'sector_id');
     }
-    if (payload.name !== undefined) payload.name = requireText(payload.name, 'name');
-    if (payload.city !== undefined) payload.city = requireText(payload.city, 'city');
+    if (payload.name !== undefined) payload.name = requireText(payload.name, 'name', 160);
+    if (payload.city !== undefined) payload.city = requireText(payload.city, 'city', 80);
     if (payload.company_size !== undefined) {
-      payload.company_size = requireText(payload.company_size, 'company_size');
+      payload.company_size = parseEnum(
+        requireText(payload.company_size, 'company_size'),
+        ALLOWED_COMPANY_SIZES,
+        'company_size'
+      );
     }
-    if (payload.website !== undefined && payload.website !== null) {
-      const trimmed = String(payload.website).trim();
-      payload.website = trimmed === '' ? null : trimmed;
+    if (payload.website !== undefined) {
+      payload.website = parseOptionalWebsite(payload.website);
     }
 
     const hasUpdatableField = ['name', 'sector_id', 'city', 'company_size', 'website'].some(

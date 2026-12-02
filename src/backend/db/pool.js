@@ -3,13 +3,21 @@ import pg from 'pg';
 const { Pool } = pg;
 
 function buildPoolConfig() {
+  const baseLimits = {
+    max: Number(process.env.PGPOOL_MAX) || 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+  };
+
   if (process.env.DATABASE_URL) {
     return {
+      ...baseLimits,
       connectionString: process.env.DATABASE_URL,
     };
   }
 
   return {
+    ...baseLimits,
     host: process.env.PGHOST || 'localhost',
     port: Number(process.env.PGPORT) || 5432,
     user: process.env.PGUSER || 'postgres',

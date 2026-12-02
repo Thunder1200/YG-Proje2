@@ -1,4 +1,5 @@
 import { query } from '../db/pool.js';
+import { escapeLikePattern } from '../middleware/errorHandler.js';
 
 /**
  * Çoklu tablo filtreleme ekranındaki seçim kutuları için temel meta veriler.
@@ -36,6 +37,10 @@ export async function findStudentSkillsJoined(filters = {}) {
   const conditions = [`u.role = 'student'`];
   const params = [];
 
+  if (filters.student_id !== undefined) {
+    params.push(filters.student_id);
+    conditions.push(`u.id = $${params.length}`);
+  }
   if (filters.skill_id !== undefined) {
     params.push(filters.skill_id);
     conditions.push(`sk.id = $${params.length}`);
@@ -57,9 +62,9 @@ export async function findStudentSkillsJoined(filters = {}) {
     conditions.push(`u.department = $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
     const idx = params.length;
-    conditions.push(`(u.full_name ILIKE $${idx} OR sk.name ILIKE $${idx})`);
+    conditions.push(`(u.full_name ILIKE $${idx} ESCAPE '\\' OR sk.name ILIKE $${idx} ESCAPE '\\')`);
   }
 
   const sql = `
@@ -117,9 +122,11 @@ export async function findRoleSkillsJoined(filters = {}) {
     conditions.push(`rs.required_level >= $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
     const idx = params.length;
-    conditions.push(`(r.title ILIKE $${idx} OR sk.name ILIKE $${idx} OR s.name ILIKE $${idx})`);
+    conditions.push(
+      `(r.title ILIKE $${idx} ESCAPE '\\' OR sk.name ILIKE $${idx} ESCAPE '\\' OR s.name ILIKE $${idx} ESCAPE '\\')`
+    );
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -185,10 +192,10 @@ export async function findInternshipSkillsJoined(filters = {}) {
     conditions.push(`isk.usage_level >= $${params.length}`);
   }
   if (filters.q) {
-    params.push(`%${filters.q}%`);
+    params.push(`%${escapeLikePattern(filters.q)}%`);
     const idx = params.length;
     conditions.push(
-      `(c.name ILIKE $${idx} OR sk.name ILIKE $${idx} OR u.full_name ILIKE $${idx} OR COALESCE(r.title, '') ILIKE $${idx})`
+      `(c.name ILIKE $${idx} ESCAPE '\\' OR sk.name ILIKE $${idx} ESCAPE '\\' OR u.full_name ILIKE $${idx} ESCAPE '\\' OR COALESCE(r.title, '') ILIKE $${idx} ESCAPE '\\')`
     );
   }
 

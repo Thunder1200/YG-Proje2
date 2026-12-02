@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/Node.js-ESM-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js" />
   <img src="https://img.shields.io/badge/Express-4.21-111827?style=flat-square&logo=express&logoColor=white" alt="Express 4" />
   <img src="https://img.shields.io/badge/PostgreSQL-13+-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 13+" />
-  <img src="https://img.shields.io/badge/Tests-166%20Passing-16A34A?style=flat-square" alt="166 Passing Tests" />
+  <img src="https://img.shields.io/badge/Tests-186%20Passing-16A34A?style=flat-square" alt="186 Passing Tests" />
 </p>
 
 <p>
@@ -47,7 +47,7 @@
 | **Backend** | Node.js (ESM), Express (`4.21`), `cors`, `dotenv` | Katmanlı REST API, girdi doğrulama ve merkezi PostgreSQL hata çevirimi |
 | **Veri Erişimi** | `pg` (`node-postgres` `Pool`) | ORM kullanmadan şeffaf, `%100` parametreli ham SQL sorguları |
 | **Veritabanı** | PostgreSQL `13+` | 3NF ilişkisel şema, tetikleyiciler (`updated_at`) ve referans bütünlüğü |
-| **Test & Kalite** | Node.js `assert` & `http` test betikleri | Veri bütünlüğü (`70`), SQL Injection (`89`) ve E2E entegrasyon (`7`) testleri |
+| **Test & Kalite** | Node.js `assert` & `http` test betikleri | Veri bütünlüğü (`85`), SQL Injection (`93`) ve E2E entegrasyon (`8`) testleri |
 
 ---
 
@@ -89,7 +89,7 @@ erDiagram
     skills ||--o{ role_skills : "gerektirir"
     users ||--o{ internships : "yapar"
     companies ||--o{ internships : "ev_sahipliği"
-    career_roles ||--o{ internships : "pozisyon"
+    career_roles |o--o{ internships : "pozisyon"
     internships ||--o{ internship_skills : "kullanır"
     skills ||--o{ internship_skills : "uygulanır"
 
@@ -162,6 +162,7 @@ SELECT sk.id AS skill_id,
        rs.required_level,
        rs.importance,
        COALESCE(ss.proficiency_level, 0) AS current_level,
+       ss.acquired_via,
        GREATEST(rs.required_level - COALESCE(ss.proficiency_level, 0), 0) AS gap_level
 FROM role_skills rs
 JOIN skills sk ON sk.id = rs.skill_id
@@ -194,9 +195,9 @@ Tüm hata yanıtları standart Türkçe `{ "error": "..." }` gövdesiyle ve uygu
 | `GET / POST` | `/api/internships` | Staj kayıtları (`student_id`, `company_id`, `role_id`, `status`, `work_mode`) ve ekleme |
 | `GET / PUT / DELETE` | `/api/internships/:id` | Staj detay, güncelleme ve silme |
 | `GET` | `/api/explore/meta` | Çoklu filtreleme ekranı için sektör, firma, yetkinlik ve bölüm listeleri |
-| `GET` | `/api/explore/student-skills` | `users ⋈ student_skills ⋈ skills` çoklu filtreli JOIN sorgusu |
-| `GET` | `/api/explore/role-skills` | `sectors ⋈ career_roles ⋈ role_skills ⋈ skills` çoklu filtreli JOIN sorgusu |
-| `GET` | `/api/explore/internship-skills` | `internships ⋈ users ⋈ companies ⋈ sectors ⟕ career_roles ⋈ internship_skills ⋈ skills` |
+| `GET` | `/api/explore/student-skills` | `users ⋈ student_skills ⋈ skills` (`student_id`, `skill_id`, `category`, `acquired_via`, `department`, `min_level`, `q`) |
+| `GET` | `/api/explore/role-skills` | `sectors ⋈ career_roles ⋈ role_skills ⋈ skills` (`sector_id`, `skill_id`, `category`, `seniority_target`, `importance`, `min_level`, `q`) |
+| `GET` | `/api/explore/internship-skills` | `internships ⋈ users ⋈ companies ⋈ sectors ⟕ career_roles ⋈ internship_skills ⋈ skills` (`sector_id`, `company_id`, `skill_id`, `category`, `work_mode`, `status`, `min_level`, `q`) |
 | `GET` | `/api/reports/options` | Öğrenci, sektör ve pozisyon seçim listeleri |
 | `GET` | `/api/reports/skill-gap` | Yetkinlik boşluğu analizi (`?student_id=&role_id=` veya `?student_id=&sector_id=`) |
 | `GET` | `/api/reports/top-skills` | En çok talep edilen yetkinlikler ve arz–talep öncelik raporu (`sector_id`, `category`, `limit`) |
@@ -249,29 +250,35 @@ Tarayıcıda **`http://localhost:5173`** adresini açın.
 
 | Test Paketi | Dosya | Kapsam | Sonuç |
 | --- | --- | --- | :---: |
-| **Veri Bütünlüğü** | `src/tests/integrity.test.mjs` | PK, FK (`RESTRICT`/`CASCADE`/`SET NULL`), `NOT NULL`, `UNIQUE`, `CHECK` ve API hata kodları | `70 / 70` |
-| **SQL Güvenliği** | `src/tests/sql-injection.test.mjs` | `GET`, `POST`, `PUT` ve sayısal parametrelerde SQL Injection + mass assignment direnci | `89 / 89` |
-| **Entegrasyon (E2E)** | `src/tests/integration.test.mjs` | Sağlık, CRUD, çoklu filtreleme, skill-gap, raporlar ve `/api/explore/*` uçtan uca akışları | `7 / 7` |
+| **Veri Bütünlüğü** | `src/tests/integrity.test.mjs` | PK, FK (`RESTRICT`/`CASCADE`/`SET NULL`), `NOT NULL`, `UNIQUE`, `CHECK`, domain tetikleyicileri ve API sınır kodları | `85 / 85` |
+| **SQL Güvenliği** | `src/tests/sql-injection.test.mjs` | `GET`, `POST`, `PUT`, sayısal alanlarda SQL Injection, mass assignment, `ILIKE` joker kaçışı ve HPP direnci | `93 / 93` |
+| **Entegrasyon (E2E)** | `src/tests/integration.test.mjs` | Sağlık, CRUD, kısmi `PUT` iş kuralları, çoklu filtreleme, skill-gap, raporlar, `/api/explore/*` ve demo uç durumları | `8 / 8` |
 
 <details>
-<summary><strong>Test Paketlerini Yerelde Çalıştırma Komutları</strong></summary>
+<summary><strong>Test Paketlerini Yerelde Çalıştırma Komutları (Bash &amp; PowerShell)</strong></summary>
 
 ```bash
-# Boş bir test veritabanı hazırlayın
+# Boş bir test veritabanı hazırlayın (Linux / macOS / Git Bash)
 createdb -U postgres yg_test
 psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/schema.sql
 psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/seed.sql
 
-# Tüm test paketlerini çalıştırın (PGPASSWORD ortam değişkeni tanımlı olmalıdır)
-PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/integrity.test.mjs
-PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/sql-injection.test.mjs
-PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node src/tests/integration.test.mjs
+# Tüm test paketlerini çalıştırın
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node src/tests/integrity.test.mjs
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node src/tests/sql-injection.test.mjs
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node src/tests/integration.test.mjs
 
-# Örnek JOIN SQL betiğini doğrulayın
+# Örnek JOIN SQL betiğini ve frontend derlemesini doğrulayın
 psql -U postgres -d yg_proje2 -v ON_ERROR_STOP=1 -f docs/ornek-sorgular.sql
-
-# Frontend üretim derlemesini doğrulayın
 cd src/frontend && npm run build
+```
+
+```powershell
+# Windows PowerShell
+$env:PGHOST='localhost'; $env:PGPORT='5432'; $env:PGUSER='postgres'; $env:PGPASSWORD='sifreniz'; $env:PGDATABASE='yg_test'
+node src\tests\integrity.test.mjs
+node src\tests\sql-injection.test.mjs
+node src\tests\integration.test.mjs
 ```
 
 </details>
@@ -311,9 +318,9 @@ YG-Proje2/
     │       ├── components/GapResult.vue
     │       └── views/                      # 7 Vue ekranı (Gap, Companies, Skills, Roles, Internships, Reports, Explore)
     └── tests/
-        ├── integrity.test.mjs              # 70 bütünlük testi
-        ├── sql-injection.test.mjs          # 89 SQL injection testi
-        └── integration.test.mjs            # 7 E2E entegrasyon senaryosu
+        ├── integrity.test.mjs              # 85 bütünlük ve sınır testi
+        ├── sql-injection.test.mjs          # 93 SQL injection & güvenlik testi
+        └── integration.test.mjs            # 8 E2E entegrasyon senaryosu
 ```
 
 <details>
@@ -337,7 +344,7 @@ YG-Proje2/
 ## Demo Bilgisi ve Ekran Görüntüleri
 
 - **Yerel Demo Adresi:** `http://localhost:5173` *(API Sağlık Kontrolü: `http://localhost:3000/api/health`)*
-- **Veri Gizliliği:** Tüm başlangıç verileri (`src/db/seed.sql`) sentetik ve anonimdir (`6` öğrenci, `1` danışman, `1` admin, `5` sektör, `6` firma, `8` pozisyon, `20` yetkinlik, `6` staj kaydı); gerçek kişi veya kurum verisi içermez.
+- **Veri Gizliliği:** Tüm başlangıç verileri (`src/db/seed.sql`) sentetik ve anonimdir (`10` öğrenci, `1` danışman, `1` admin, `5` sektör, `8` firma, `11` pozisyon, `20` yetkinlik, `10` staj kaydı — toplam `223` kayıt; RFC 2606 `@example.com`); gerçek kişi veya kurum verisi içermez.
 - **Ekran Görüntüleri:** Final sunumu (`presentation/`) aşamasında eklenecektir.
 
 ---

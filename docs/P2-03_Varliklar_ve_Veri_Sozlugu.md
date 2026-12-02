@@ -90,8 +90,8 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 
 | Alan | Tür | Z/İ | Kural |
 |---|---|---|---|
-| role_id | tamsayı | Z | PK (bileşik), FK → `career_roles.id`. Pozisyon silme ileri sürümdedir. Şemada silinirse kayıt da silinir (`CASCADE`). |
-| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id` |
+| role_id | tamsayı | Z | PK (bileşik), FK → `career_roles.id`. Pozisyon silinirse bağlı yetkinlik beklentileri de silinir (`CASCADE`). |
+| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id`, silinmesi kısıtlı (`RESTRICT`) |
 | required_level | küçük tamsayı | Z | 1–5 arası minimum seviye |
 | importance | metin (20) | Z | `must_have` veya `nice_to_have`. Varsayılan: `must_have` |
 
@@ -100,7 +100,7 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 | Alan | Tür | Z/İ | Kural |
 |---|---|---|---|
 | user_id | tamsayı | Z | PK (bileşik), FK → `users.id`. Kullanıcı silinince kayıt da silinir. |
-| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id` |
+| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id`, silinmesi kısıtlı (`RESTRICT`) |
 | proficiency_level | küçük tamsayı | Z | 1–5 arası seviye |
 | acquired_via | metin (20) | Z | `course`, `internship`, `project` veya `self_study`. Varsayılan: `self_study` |
 | updated_at | tarih-saat | Z | Her güncellemede otomatik değişir |
@@ -112,7 +112,7 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 | id | tamsayı | Z | PK |
 | student_id | tamsayı | Z | FK → `users.id`. Öğrenci silinince staj da silinir. |
 | company_id | tamsayı | Z | FK → `companies.id`, silinmesi kısıtlı |
-| role_id | tamsayı | Z (formda) | FK → `career_roles.id`. Staj formunda zorunludur. Veritabanında boş bırakılabilir. Pozisyon silme ileri sürümdedir. Şemada silinirse boşalır (`SET NULL`) kuralı tanımlıdır. |
+| role_id | tamsayı | İ | FK → `career_roles.id`. Opsiyoneldir; seçilirse firmanın sektörüyle aynı olmalıdır. Pozisyon silinirse boşalır (`SET NULL`). |
 | start_date | tarih | Z | Başlangıç tarihi |
 | end_date | tarih | İ | Bitiş tarihi. Başlangıçtan önce olamaz. Durum "tamamlandı" ise zorunludur. |
 | work_mode | metin (20) | Z | `onsite`, `hybrid` veya `remote` |
@@ -126,7 +126,7 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 | Alan | Tür | Z/İ | Kural |
 |---|---|---|---|
 | internship_id | tamsayı | Z | PK (bileşik), FK → `internships.id`. Staj silinince kayıt da silinir. |
-| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id` |
+| skill_id | tamsayı | Z | PK (bileşik), FK → `skills.id`, silinmesi kısıtlı (`RESTRICT`) |
 | usage_level | küçük tamsayı | Z | 1–5 arası kullanım düzeyi |
 
 ## 4. İlişkiler
@@ -142,16 +142,14 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 | Pozisyon – Staj | 0..1 : N | Veritabanında bağlanmayabilir, staj formunda bağlanması zorunludur. |
 | Staj – Yetkinlik | N : N | `internship_skills` ara tablosuyla kurulur. |
 
-## 5. Dokümanla Şema Arasındaki Farklar
+## 5. Dokümanla Şema Arasındaki Uyum ve Güncel Durum
 
-Bu bölüm, `schema.sql` ile P2-01 ve P2-02 arasındaki farkları gösterir.
-
-1. **Staj yetkinliği (`internship_skills`):** Şemada var, P2-02'de FR yok. Ekip bu tabloyu kapsama alacak mı, karar bekleniyor. Alacaksa bir FR eklenir. P2-02 FR-10 zaten staj kaydında kullanılan yetkinliğin silinmesini anıyor, bu yüzden karar gerekli.
-2. **Pozisyon zorunluluğu:** Staj formunda zorunludur (ekip kararı). Veritabanında boş bırakılabilir kalır, zorunluluk uygulama tarafında sağlanır.
-3. **Staj değerlendirmesi (`overall_rating`, `summary`):** Şemada var. Staj formunda opsiyonel, analiz ve raporlarda kullanılmaz (ekip kararı).
-4. **Devam eden staj ile bitiş tarihi:** Şema bitiş tarihi boş bırakmaya izin veriyor. "Tamamlandı" durumunda bitiş tarihinin zorunlu olması şemada kontrol edilmiyor, uygulama tarafında yapılmalı.
-5. **Yetkinlik silinmesi:** Başlangıçta `ON DELETE CASCADE` olan kural, ekip kararı doğrultusunda PR #32 ile `schema.sql` içinde `ON DELETE RESTRICT` olarak güncellenmiştir (`role_skills`, `student_skills`, `internship_skills`). Kullanılan yetkinlik silinmeye çalışıldığında `409 Conflict` döner.
-6. **Pozisyon ve firma sektörü:** Staj kaydında pozisyonun sektörü firmanın sektörüyle aynı olmalıdır. Şema bunu kontrol etmez, uygulama kuralıdır.
+1. **Staj yetkinliği (`internship_skills`):** Kapsam kesinleştirilmiştir; tablo v1 raporlama (`/api/reports/top-skills`) ve 3. JOIN keşif ekranında (`/api/explore/internship-skills`) aktif olarak kullanılır (yazma arayüzü v2 için planlanmıştır).
+2. **Pozisyon ilişkisi (`internships.role_id`):** Veritabanı ve uygulamada opsiyonel (`ON DELETE SET NULL`) tutulur; pozisyon seçildiğinde firmanın sektörüyle uyumu hem arayüzde hem DB tetikleyicisinde doğrulanır.
+3. **Staj değerlendirmesi (`overall_rating`, `summary`):** Staj formunda ve tablosunda opsiyonel olarak saklanır ve görüntülenir.
+4. **Tamamlanan staj ve bitiş tarihi:** `schema.sql` içine eklenen `chk_internships_completed_end_date` kısıtı ve API kontrolüyle hem DB hem uygulama katmanında zorunlu kılınmıştır.
+5. **Yetkinlik silinmesi:** `role_skills`, `student_skills` ve `internship_skills` tablolarında `skill_id` `ON DELETE RESTRICT` ile korunur; kullanılan yetkinlik silinmek istendiğinde `409 Conflict` döner.
+6. **Rol ve sektör tutarlılığı:** `student_skills` ve `internships` için `role = 'student'` ve firma–pozisyon sektör uyumu `schema.sql` tetikleyicileriyle veritabanı katmanında da garanti altına alınmıştır.
 
 ## 6. Sürüm Notu
 

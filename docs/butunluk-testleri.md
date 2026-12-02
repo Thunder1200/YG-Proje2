@@ -1,15 +1,15 @@
 # Veri Doğrulama ve Referans Bütünlüğü Test Raporu
 
 > **Issue:** [P2-13] Veri doğrulama ve referans bütünlüğünün sınanması (#16)
-> **Test ortamı:** PostgreSQL 14.20, boş bir veritabanına `src/db/schema.sql` + `src/db/seed.sql` yüklenmiş; Node.js + Express API (`src/backend`).
+> **Test ortamı:** PostgreSQL 13+ (güncel doğrulama PostgreSQL 19), boş bir veritabanına `src/db/schema.sql` + `src/db/seed.sql` yüklenmiş; Node.js + Express API (`src/backend`).
 > **Test betiği:** `src/tests/integrity.test.mjs`
 
 ## 1. Amaç ve Kapsam
 
-Veritabanı kısıtlarının (Foreign Key, NOT NULL, UNIQUE, CHECK) hatalı veriyi gerçekten engellediği ve uygulamanın hatalı girişte **açıklayıcı bir hata mesajı** döndürdüğü iki katmanda doğrulanmıştır:
+Veritabanı kısıtlarının (Foreign Key, NOT NULL, UNIQUE, CHECK, domain tetikleyicileri) hatalı veriyi gerçekten engellediği ve uygulamanın hatalı girişte **açıklayıcı bir Türkçe hata mesajı** döndürdüğü iki katmanda doğrulanmıştır:
 
 1. **Veritabanı katmanı:** Doğrudan SQL ile; her vaka bir transaction içinde çalıştırılıp `ROLLBACK` ile geri alınmıştır (veri değişmez).
-2. **API (uygulama) katmanı:** Çalışan Express API'sine HTTP istekleri gönderilmiş, dönen HTTP durum kodu ve hata mesajı kaydedilmiştir. Projede henüz bir arayüz (form) bulunmadığından "uygulama formları" API uç noktaları üzerinden sınanmıştır. `users` ve `student_skills` için API uç noktası olmadığından bu tablolar yalnızca veritabanı katmanında sınanmıştır.
+2. **API (uygulama) katmanı:** Çalışan Express API'sine HTTP istekleri gönderilmiş, dönen HTTP durum kodu ve hata mesajı kaydedilmiştir. Bu test paketi veritabanı ve API katmanlarını doğrudan doğrular; Vue 3 arayüz form doğrulamaları ayrı bileşenlerde (`src/frontend/src/views/`) yer alır. `users` ve `student_skills` için API yazma uç noktası olmadığından bu tablolar veritabanı katmanında sınanmıştır.
 
 Her kısıt için en az bir **negatif** (reddedilmesi beklenen) ve mümkün olan yerde **pozitif** (kabul edilmesi beklenen) vaka vardır.
 
@@ -17,31 +17,31 @@ Her kısıt için en az bir **negatif** (reddedilmesi beklenen) ve mümkün olan
 
 ```bash
 # Boş bir test veritabanı oluşturun ve şemayı yükleyin (gerçek verinizde ÇALIŞTIRMAYIN)
-createdb yg_test
-psql -d yg_test -f src/db/schema.sql
-psql -d yg_test -f src/db/seed.sql
+createdb -U postgres yg_test
+psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/schema.sql
+psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/seed.sql
 
 cd src/backend && npm install
-PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/integrity.test.mjs
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node ../tests/integrity.test.mjs
 ```
 
 ### Beklenen sonuç gösterimi
 
-- Veritabanı vakalarında **Beklenen / Gerçek** sütunu `OK` (işlem kabul edildi) veya PostgreSQL **SQLSTATE** kodudur: `23503` FK, `23502` NOT NULL, `23505` UNIQUE, `23514` CHECK.
+- Veritabanı vakalarında **Beklenen / Gerçek** sütunu `OK` (işlem kabul edildi) veya PostgreSQL **SQLSTATE** kodudur: `23503`/`23001` FK/RESTRICT, `23502` NOT NULL, `23505` UNIQUE, `23514` CHECK/tetikleyici.
 - API vakalarında **Beklenen / Gerçek** sütunu HTTP durum kodudur.
 
 ## 2. Özet
 
 | Kısıt türü | DB vaka | DB geçen | API vaka | API geçen |
 |---|---|---|---|---|
-| FK | 18 | 18 | 5 | 5 |
+| FK (`RESTRICT`/`CASCADE`/`SET NULL`) | 18 | 18 | 5 | 5 |
 | NOT NULL | 10 | 10 | 7 | 7 |
-| UNIQUE | 10 | 10 | 3 | 3 |
-| CHECK | 11 | 11 | 2 | 2 |
-| Veri tipi / biçim / pozitif | — | — | 4 | 4 |
-| **Toplam** | **49** | **49** | **21** | **21** |
+| UNIQUE (ve case-insensitive indeks) | 11 | 11 | 3 | 3 |
+| CHECK & domain tetikleyicileri | 17 | 17 | 5 | 5 |
+| Veri tipi / sınır / biçim / pozitif | — | — | 9 | 9 |
+| **Toplam** | **56** | **56** | **29** | **29** |
 
-**Sonuç:** Düzeltmeler ve PR #32 (`skill_id ON DELETE RESTRICT` + `DB-FK-15..18`, `API-21`) sonrasında toplam **70 vakanın 70'i geçti, 0'ı kaldı.** İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir. Ek olarak API-18, API-19, API-20, API-21 ve DB-FK-15..18 vakaları eklenmiş, API-04 beklentisi `400`'den `409`'a güncellenmiştir.
+**Sonuç:** Tüm şema sıkılaştırmaları, PR #32 (`skill_id ON DELETE RESTRICT` + `DB-FK-15..18`, `API-21`) ve son denetim düzeltmeleri (`DB-UQ-11`, `DB-CK-12..17`, `API-22..29`) sonrasında toplam **85 vakanın 85'i geçti, 0'ı kaldı.** İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir.
 
 ## 3. Veritabanı Katmanı Test Kayıtları
 
@@ -61,6 +61,10 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | DB-FK-12 | FK | ON DELETE RESTRICT: stajı olan firmayı silme | `23503` | `23503` | update or delete on table "companies" violates foreign key constraint "internships_company_id_fkey" on table "internships" | ✅ Geçti |
 | DB-FK-13 | FK | ON DELETE CASCADE: kullanıcı silinince student_skills kayıtları da silinir (pozitif) | `OK` | `OK` | doğrulama=0 (beklenen 0) | ✅ Geçti |
 | DB-FK-14 | FK | ON DELETE SET NULL: rol silinince staj kaydındaki role_id NULL olur (pozitif) | `OK` | `OK` | doğrulama=0 (beklenen 0) | ✅ Geçti |
+| DB-FK-15 | FK | ON DELETE RESTRICT: `role_skills` kaydında kullanılan yetkinliği silme | `23503/23001` | `23001` | violates RESTRICT setting of foreign key constraint "role_skills_skill_id_fkey" | ✅ Geçti |
+| DB-FK-16 | FK | ON DELETE RESTRICT: `student_skills` kaydında kullanılan yetkinliği silme | `23503/23001` | `23001` | violates RESTRICT setting of foreign key constraint "student_skills_skill_id_fkey" | ✅ Geçti |
+| DB-FK-17 | FK | ON DELETE RESTRICT: `internship_skills` kaydında kullanılan yetkinliği silme | `23503/23001` | `23001` | violates RESTRICT setting of foreign key constraint "internship_skills_skill_id_fkey" | ✅ Geçti |
+| DB-FK-18 | FK | Hiçbir kayıtta kullanılmayan yetkinliği silme (pozitif) | `OK` | `OK` | doğrulama=0 (beklenen 0) | ✅ Geçti |
 | DB-NN-01 | NOT NULL | Tüm zorunlu alanlar dolu kullanıcı (pozitif) | `OK` | `OK` | — | ✅ Geçti |
 | DB-NN-02 | NOT NULL | users.full_name NULL | `23502` | `23502` | null value in column "full_name" of relation "users" violates not-null constraint | ✅ Geçti |
 | DB-NN-03 | NOT NULL | users.email NULL | `23502` | `23502` | null value in column "email" of relation "users" violates not-null constraint | ✅ Geçti |
@@ -81,6 +85,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | DB-UQ-08 | UNIQUE | role_skills: aynı (role_id, skill_id) çifti (bileşik PK) | `23505` | `23505` | duplicate key value violates unique constraint "role_skills_pkey" | ✅ Geçti |
 | DB-UQ-09 | UNIQUE | student_skills: aynı (user_id, skill_id) çifti (bileşik PK) | `23505` | `23505` | duplicate key value violates unique constraint "student_skills_pkey" | ✅ Geçti |
 | DB-UQ-10 | UNIQUE | internship_skills: aynı (internship_id, skill_id) çifti (bileşik PK) | `23505` | `23505` | duplicate key value violates unique constraint "internship_skills_pkey" | ✅ Geçti |
+| DB-UQ-11 | UNIQUE | Büyük/küçük harf duyarsız yetkinlik tekilliği (`vue.js`) | `23505` | `23505` | duplicate key value violates unique constraint "uq_skills_name_lower" | ✅ Geçti |
 | DB-CK-01 | CHECK | Geçersiz kullanıcı rolü | `23514` | `23514` | new row for relation "users" violates check constraint "users_role_check" | ✅ Geçti |
 | DB-CK-02 | CHECK | grade_level = 5 (1-4 dışı) | `23514` | `23514` | new row for relation "users" violates check constraint "users_grade_level_check" | ✅ Geçti |
 | DB-CK-03 | CHECK | grade_level = 4 sınır değeri (pozitif) | `OK` | `OK` | — | ✅ Geçti |
@@ -92,6 +97,12 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | DB-CK-09 | CHECK | required_level = 0 | `23514` | `23514` | new row for relation "role_skills" violates check constraint "role_skills_required_level_check" | ✅ Geçti |
 | DB-CK-10 | CHECK | proficiency_level = 6 | `23514` | `23514` | new row for relation "student_skills" violates check constraint "student_skills_proficiency_level_check" | ✅ Geçti |
 | DB-CK-11 | CHECK | Geçerli staj kaydı (tüm kısıtlar sağlanır, pozitif) | `OK` | `OK` | — | ✅ Geçti |
+| DB-CK-12 | CHECK | Tamamlanan stajda `end_date` NULL olamaz | `23514` | `23514` | violates check constraint "chk_internships_completed_end_date" | ✅ Geçti |
+| DB-CK-13 | CHECK | Danışman (`advisor`) adına staj kaydı açılamaz | `23514` | `23514` | Staj kaydı yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir. | ✅ Geçti |
+| DB-CK-14 | CHECK | Stajda firma ve pozisyon sektörleri uyuşmalıdır | `23514` | `23514` | Seçilen pozisyon, firmanın bağlı olduğu sektöre ait olmalıdır. | ✅ Geçti |
+| DB-CK-15 | CHECK | `companies.website` geçersiz şema (`javascript:`) | `23514` | `23514` | violates check constraint "companies_website_check" | ✅ Geçti |
+| DB-CK-16 | CHECK | `advisor` rolündeki kullanıcıya `grade_level` atanamaz | `23514` | `23514` | violates check constraint "chk_users_grade_role" | ✅ Geçti |
+| DB-CK-17 | CHECK | `skills.name` yalnızca boşluklardan oluşamaz | `23514` | `23514` | violates check constraint "skills_name_check" | ✅ Geçti |
 
 ### 3.1 Çalıştırılan SQL ifadeleri
 
@@ -109,6 +120,10 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **DB-FK-12** — `DELETE FROM companies WHERE id IN (SELECT company_id FROM internships LIMIT 1)`
 - **DB-FK-13** — `DELETE FROM users WHERE id IN (SELECT user_id FROM student_skills LIMIT 1)`
 - **DB-FK-14** — `DELETE FROM career_roles WHERE id IN (SELECT role_id FROM internships WHERE role_id IS NOT NULL LIMIT 1)`
+- **DB-FK-15** — `INSERT INTO skills ...; INSERT INTO role_skills ...; DELETE FROM skills WHERE name = 'FK Test Yetkinlik'`
+- **DB-FK-16** — `INSERT INTO skills ...; INSERT INTO student_skills ...; DELETE FROM skills WHERE name = 'FK Test Yetkinlik'`
+- **DB-FK-17** — `INSERT INTO skills ...; INSERT INTO internship_skills ...; DELETE FROM skills WHERE name = 'FK Test Yetkinlik'`
+- **DB-FK-18** — `INSERT INTO skills (name, category) VALUES ('FK Test Yetkinlik', 'tool'); DELETE FROM skills WHERE name = 'FK Test Yetkinlik'`
 - **DB-NN-01** — `INSERT INTO users (full_name, email, password_hash, role) VALUES ('Test Kullanıcı', 'test@example.com', 'hash', 'student')`
 - **DB-NN-02** — `INSERT INTO users (full_name, email, password_hash, role) VALUES (NULL, 'a@example.com', 'hash', 'student')`
 - **DB-NN-03** — `INSERT INTO users (full_name, email, password_hash, role) VALUES ('Test', NULL, 'hash', 'student')`
@@ -140,6 +155,13 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **DB-CK-09** — `INSERT INTO role_skills (role_id, skill_id, required_level) VALUES (1, 1, 0)`
 - **DB-CK-10** — `INSERT INTO student_skills (user_id, skill_id, proficiency_level) VALUES (1, 1, 6)`
 - **DB-CK-11** — `INSERT INTO internships (student_id, company_id, start_date, end_date, work_mode, overall_rating) VALUES (1, 1, '2025-07-01', '2025-08-30', 'remote', 5)`
+- **DB-UQ-11** — `INSERT INTO skills (name, category) VALUES ('vue.js', 'technical')`
+- **DB-CK-12** — `INSERT INTO internships (student_id, company_id, start_date, end_date, work_mode, status) VALUES (1, 1, '2025-07-01', NULL, 'remote', 'completed')`
+- **DB-CK-13** — `INSERT INTO internships (student_id, company_id, start_date, work_mode) VALUES (7, 1, '2025-07-01', 'remote')`
+- **DB-CK-14** — `INSERT INTO internships (student_id, company_id, role_id, start_date, work_mode) VALUES (1, 1, 6, '2025-07-01', 'remote')`
+- **DB-CK-15** — `INSERT INTO companies (name, sector_id, city, company_size, website) VALUES ('XSS Firma', 1, 'Ankara', 'small', 'javascript:alert(1)')`
+- **DB-CK-16** — `INSERT INTO users (full_name, email, password_hash, role, grade_level) VALUES ('Danışman Test', 'danisman.test@example.com', 'hash', 'advisor', 3)`
+- **DB-CK-17** — `INSERT INTO skills (name, category) VALUES ('   ', 'tool')`
 
 ## 4. API (Uygulama) Katmanı Test Kayıtları
 
@@ -149,6 +171,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | API-02 | FK | POST /api/internships — olmayan company_id | `400` | `400` | Geçersiz referans: company_id = 999 değerine sahip bir kayıt bulunamadı. \| constraint=internships_company_id_fkey | ✅ Geçti |
 | API-03 | FK | POST /api/roles — olmayan sector_id | `400` | `400` | Geçersiz referans: sector_id = 999 değerine sahip bir kayıt bulunamadı. \| constraint=career_roles_sector_id_fkey | ✅ Geçti |
 | API-04 | FK | DELETE /api/companies/:id — stajı olan firma | `409` | `409` | Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez. \| constraint=internships_company_id_fkey | ✅ Geçti |
+| API-21 | FK | DELETE /api/skills/:id — kullanılan yetkinlik | `409` | `409` | Bu kayıt başka kayıtlar tarafından kullanıldığı için silinemez veya değiştirilemez. \| constraint=role_skills_skill_id_fkey | ✅ Geçti |
 | API-05 | NOT NULL | POST /api/companies — name eksik | `400` | `400` | name, sector_id, city ve company_size alanları zorunludur. | ✅ Geçti |
 | API-06 | NOT NULL | POST /api/skills — category eksik | `400` | `400` | name ve category alanları zorunludur. | ✅ Geçti |
 | API-07 | NOT NULL | POST /api/internships — start_date eksik | `400` | `400` | student_id, company_id, start_date ve work_mode alanları zorunludur. | ✅ Geçti |
@@ -165,6 +188,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 | API-15 | Tip | POST /api/internships — student_id sayı değil | `400` | `400` | Geçersiz student_id değeri: pozitif tam sayı bekleniyor. | ✅ Geçti |
 | API-16 | Tip | POST /api/companies — bozuk JSON gövdesi | `400` | `400` | Geçersiz JSON gövdesi gönderildi. | ✅ Geçti |
 | API-17 | Pozitif | POST /api/companies — geçerli kayıt (pozitif) | `201` | `201` | — | ✅ Geçti |
+| API-22 | Tip | POST /api/internships — geçersiz takvim tarihi (`2026-02-31`) | `400` | `400` | start_date alanı geçerli bir takvim tarihi değildir. | ✅ Geçti |
+| API-23 | Sınır | GET /api/companies/9999999999 — 32-bit INT taşması | `400` | `400` | Geçersiz id değeri: 1 ile 2147483647 arasında pozitif tam sayı bekleniyor. | ✅ Geçti |
+| API-24 | Sınır | POST /api/skills — 120 karakter aşımı | `400` | `400` | name alanı en fazla 120 karakter olabilir. | ✅ Geçti |
+| API-25 | CHECK | POST /api/companies — `javascript:` website şeması reddi | `400` | `400` | website alanı yalnızca http:// veya https:// protokolünü destekler. | ✅ Geçti |
+| API-26 | CHECK | POST /api/internships — danışman (`id=7`) adına staj reddi | `400` | `400` | Geçersiz student_id: öğrenci rolüne sahip kullanıcı bulunamadı. | ✅ Geçti |
+| API-27 | CHECK | POST /api/internships — `completed` stajda `end_date` eksik | `400` | `400` | Tamamlanan staj kaydı için bitiş tarihi (end_date) zorunludur. | ✅ Geçti |
+| API-28 | Tip | POST /api/companies — boolean `sector_id` tip zorlaması reddi | `400` | `400` | Geçersiz sector_id değeri: pozitif tam sayı bekleniyor. | ✅ Geçti |
+| API-29 | Sınır | POST /api/skills — 100KB üstü istek gövdesi (`413`) | `413` | `413` | İstek gövdesi izin verilen boyut sınırını (100KB) aşıyor. | ✅ Geçti |
 
 ### 4.1 Gönderilen istekler
 
@@ -172,6 +203,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **API-02** — `POST /api/internships {"student_id":1,"company_id":999,"start_date":"2025-07-01","work_mode":"remote"}`
 - **API-03** — `POST /api/roles {"sector_id":999,"title":"Hayalet Rol"}`
 - **API-04** — `DELETE /api/companies/1`
+- **API-21** — `DELETE /api/skills/1`
 - **API-05** — `POST /api/companies {"sector_id":1,"city":"Ankara","company_size":"small"}`
 - **API-06** — `POST /api/skills {"name":"API Yetkinlik"}`
 - **API-07** — `POST /api/internships {"student_id":1,"company_id":1,"work_mode":"remote"}`
@@ -188,6 +220,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 - **API-15** — `POST /api/internships {"student_id":"abc","company_id":1,"start_date":"2025-07-01","work_mode":"remote"}`
 - **API-16** — `POST /api/companies {"name":`
 - **API-17** — `POST /api/companies {"name":"API Geçerli Firma","sector_id":1,"city":"Ankara","company_size":"small"}`
+- **API-22** — `POST /api/internships {"student_id":1,"company_id":1,"start_date":"2026-02-31","work_mode":"remote"}`
+- **API-23** — `GET /api/companies/9999999999`
+- **API-24** — `POST /api/skills {"name":"<130 karakter>","category":"tool"}`
+- **API-25** — `POST /api/companies {"name":"API XSS Firma","sector_id":1,"city":"Ankara","company_size":"small","website":"javascript:alert(1)"}`
+- **API-26** — `POST /api/internships {"student_id":7,"company_id":1,"start_date":"2026-07-01","work_mode":"remote"}`
+- **API-27** — `POST /api/internships {"student_id":1,"company_id":1,"start_date":"2026-07-01","end_date":null,"work_mode":"remote","status":"completed"}`
+- **API-28** — `POST /api/companies {"name":"Bool Firma","sector_id":true,"city":"Ankara","company_size":"small"}`
+- **API-29** — `POST /api/skills` *(120KB gövde — 100KB sınır testi)*
 
 ## 5. Bulgular
 
@@ -216,5 +256,5 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGDATABASE=yg_test node ../tests/in
 
 ### Kapsam dışı / sınırlamalar
 
-- Projede arayüz (Vue.js) henüz olmadığından form doğrulaması yalnızca API üzerinden sınanmıştır.
-- `users` ve `student_skills` için API uç noktası yoktur; bu tablolar yalnızca DB katmanında sınanmıştır.
+- Bu betik DB ve API katmanlarını doğrudan test eder; Vue 3 arayüz formlarındaki istemci doğrulamaları `src/frontend/src/views/` bileşenlerinde ayrıca uygulanmıştır.
+- `users` ve `student_skills` için API yazma uç noktası yoktur; bu tablolar DB katmanında sınanmıştır.

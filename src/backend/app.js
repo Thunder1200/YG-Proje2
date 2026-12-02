@@ -11,11 +11,34 @@ import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
 app.disable('x-powered-by');
-app.use(cors());
+
+// Temel HTTP güvenlik başlıkları
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  next();
+});
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+  })
+);
 app.use(express.json({ limit: '100kb' }));
 
-app.get('/api/health', async (req, res, next) => {
+app.get('/api/health', async (req, res) => {
   try {
     const dbInfo = await checkConnection();
     res.json({
@@ -24,7 +47,12 @@ app.get('/api/health', async (req, res, next) => {
       server_time: dbInfo.server_time,
     });
   } catch (err) {
-    next(err);
+    console.error('Sağlık kontrolü veritabanı hatası:', err.message);
+    res.status(503).json({
+      status: 'error',
+      database: 'disconnected',
+      error: 'Veritabanı bağlantısı kurulamadı.',
+    });
   }
 });
 
