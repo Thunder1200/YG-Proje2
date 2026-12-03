@@ -73,21 +73,25 @@ INSERT INTO skills (id, name, category, description) VALUES
     (20, 'Problem Çözme ve Analitik Düşünme',        'soft_skill',  'Karmaşık problemleri parçalara ayırıp çözüm üretme.');
 
 -- ----------------------------------------------------------------------------
--- 5. Kullanıcılar (users — 12 kayıt: 10 öğrenci, 1 danışman, 1 yönetici)
+-- 5. Kullanıcılar (users — 12 kayıt: 10 öğrenci, 1 danışman/koordinatör, 1 admin)
+--    Demo Şifreleri (scrypt tuzlu özet):
+--      Öğrenciler (ogrenci01..ogrenci10): Ogrenci123!
+--      Koordinatör / Danışman (danisman01): Danisman123!
+--      Admin (admin01): Admin123!
 -- ----------------------------------------------------------------------------
-INSERT INTO users (id, full_name, email, password_hash, role, department, grade_level) VALUES
-    (1,  'Öğrenci 01',          'ogrenci01@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000001', 'student', 'Bilgisayar Mühendisliği',    3),
-    (2,  'Öğrenci 02',          'ogrenci02@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000002', 'student', 'Yazılım Mühendisliği',       4),
-    (3,  'Öğrenci 03',          'ogrenci03@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000003', 'student', 'Bilgisayar Mühendisliği',    3),
-    (4,  'Öğrenci 04',          'ogrenci04@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000004', 'student', 'Yönetim Bilişim Sistemleri', 4),
-    (5,  'Öğrenci 05',          'ogrenci05@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000005', 'student', 'Elektrik-Elektronik Müh.',   3),
-    (6,  'Öğrenci 06',          'ogrenci06@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000006', 'student', 'Yazılım Mühendisliği',       2),
-    (7,  'Danışman 01',         'danisman01@example.com', '$2b$10$syntheticPlaceholderHash00000000000000000000000000007', 'advisor', 'Bilgisayar Mühendisliği',    NULL),
-    (8,  'Sistem Yöneticisi 01','admin01@example.com',    '$2b$10$syntheticPlaceholderHash00000000000000000000000000008', 'admin',   NULL,                         NULL),
-    (9,  'Öğrenci 07',          'ogrenci07@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000009', 'student', 'Bilgisayar Mühendisliği',    4),
-    (10, 'Öğrenci 08',          'ogrenci08@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000010', 'student', 'Siber Güvenlik Mühendisliği',3),
-    (11, 'Öğrenci 09',          'ogrenci09@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000011', 'student', 'Yazılım Mühendisliği',       4),
-    (12, 'Öğrenci 10',          'ogrenci10@example.com',  '$2b$10$syntheticPlaceholderHash00000000000000000000000000012', 'student', 'Bilgisayar Mühendisliği',    1);
+INSERT INTO users (id, full_name, username, student_number, email, password_hash, role, department, grade_level) VALUES
+    (1,  'Öğrenci 01',          'ogrenci01',  '20260101', 'ogrenci01@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f01$882f30bac89bf9d93106e90003a654415354de31d5cd13f1b3ff0ebda6b87167da185cf59473f99dbc1d93a9b297d0564055c99f0d71040e7f3c715c9ff6127a', 'student', 'Bilgisayar Mühendisliği',    3),
+    (2,  'Öğrenci 02',          'ogrenci02',  '20260102', 'ogrenci02@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f02$27d4024b650fd63fae156d4fd121f850d3fb4befe812557eac1af92770e19e5d115907923a47a592a5077ba11661aaf50ebc44586d9a7c3050b6c283bc2fe074', 'student', 'Yazılım Mühendisliği',       4),
+    (3,  'Öğrenci 03',          'ogrenci03',  '20260103', 'ogrenci03@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f03$9b3b7e497e3e8e53981adc491de15c1ad4dba02a7ab5665d0b59c8f2eac594a86a94d78261afdc2d7c142e5f7a0eeb9bff75ff946ec5c84f9b1604eedaf4d081', 'student', 'Bilgisayar Mühendisliği',    3),
+    (4,  'Öğrenci 04',          'ogrenci04',  '20260104', 'ogrenci04@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f04$3c11f93c6a0a6f759a1c674c9dc065940938fa89da7f618b0c63ef50f6b8024e94a9f1b83f8542eadac4c8be7263becc99f968c5f3801e8bd4b54d28868e2afb', 'student', 'Yönetim Bilişim Sistemleri', 4),
+    (5,  'Öğrenci 05',          'ogrenci05',  '20260105', 'ogrenci05@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f05$7ca45b14552f82d8c44c8d2cd742c176c95cd06942f6c9fa87deecea9996f58587799a4787f474f5a7324e69b50d8b082a50e6a88ce3e8621bd0c806288f38c6', 'student', 'Elektrik-Elektronik Müh.',   3),
+    (6,  'Öğrenci 06',          'ogrenci06',  '20260106', 'ogrenci06@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f06$2f5d2c789108b8bb0cc1df408d072cbb86bed114d37b0ca9a5331c5fa77b8ca4b311b73894a8add63f5cb154ca4e7c3494a627b3ae22cca0865a40436d600bdd', 'student', 'Yazılım Mühendisliği',       2),
+    (7,  'Danışman 01',         'danisman01', NULL,       'danisman01@example.com', 'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f07$26c18ea342e2926a83df1bade47d9fd019d74a6235a34aca5af144e466d08dbac6a7a420b63948cbc6a44f4c651ea97a207131e1704e8af907a7c2e90473aa2e', 'advisor', 'Bilgisayar Mühendisliği',    NULL),
+    (8,  'Sistem Yöneticisi 01','admin01',    NULL,       'admin01@example.com',    'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f08$1067e556b3b3f8e7bbd68894f9da73080fd12caa95c586e7a5281d2ae22285d62fbfdcd086222e95195d17fb3ecb49290d160d3be1b3198908d4f396cdef0742', 'admin',   NULL,                         NULL),
+    (9,  'Öğrenci 07',          'ogrenci07',  '20260107', 'ogrenci07@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f09$2252b761307ae6ffa89064c0cc49c478ffbd5102ab38fd3037e234f09b18a875bd289b484ea09f98c15654d021d41b39f10f8fc01b26cbe5c945d10a26640f08', 'student', 'Bilgisayar Mühendisliği',    4),
+    (10, 'Öğrenci 08',          'ogrenci08',  '20260108', 'ogrenci08@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f10$c580cec33f662e04e5e95d99ac46c69808318946a51fd5c41d9988defcb5578d241443c5b092e849ce07cacf881e54e87139c4a5d1743a7f95f93cfd98420f3c', 'student', 'Siber Güvenlik Mühendisliği',3),
+    (11, 'Öğrenci 09',          'ogrenci09',  '20260109', 'ogrenci09@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f11$43cf26e99b6ce927b9696213ca9702faada92186bd8686e302519358445248806044c717cae9a585a4047a6f39513eb6bf3e8594e390049f1444b37f7f9674e1', 'student', 'Yazılım Mühendisliği',       4),
+    (12, 'Öğrenci 10',          'ogrenci10',  '20260110', 'ogrenci10@example.com',  'scrypt$a1b2c3d4e5f60708090a0b0c0d0e0f12$0e3b3a8f6e27a1cd37d8ab2c710b5baa66352184ba927e4a5d40ea3a3c2d39007476ef8adab8332365fb81a9354a77652e02e2d23bef4964509071017d3eb937', 'student', 'Bilgisayar Mühendisliği',    1);
 
 -- ----------------------------------------------------------------------------
 -- 6. Rol–Yetkinlik Haritası (role_skills — 67 kayıt)

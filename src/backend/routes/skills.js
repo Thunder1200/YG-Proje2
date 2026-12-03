@@ -15,8 +15,10 @@ import {
   parsePositiveInt,
   requireText,
 } from '../middleware/errorHandler.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
+router.use(requireAuth);
 
 router.get('/', async (req, res, next) => {
   try {
@@ -47,7 +49,7 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', requireRole('admin'), async (req, res, next) => {
   try {
     const { name, category, description } = req.body || {};
     if (name === undefined || category === undefined) {
@@ -72,7 +74,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.put('/:id', async (req, res, next) => {
+router.put('/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id);
     const payload = { ...(req.body || {}) };
@@ -106,7 +108,7 @@ router.put('/:id', async (req, res, next) => {
   }
 });
 
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requireRole('admin'), async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id);
     const deleted = await deleteSkill(id);

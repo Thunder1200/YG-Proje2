@@ -29,11 +29,16 @@ const PAYLOADS = [
 
 const results = [];
 
-function request(port, method, path, body) {
+let defaultToken = null;
+
+function request(port, method, path, body, token = defaultToken) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);
+    const headers = {};
+    if (payload) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
     const req = http.request(
-      { host: '127.0.0.1', port, method, path, headers: payload ? { 'Content-Type': 'application/json' } : {} },
+      { host: '127.0.0.1', port, method, path, headers },
       (res) => {
         let data = '';
         res.on('data', (d) => (data += d));
@@ -82,8 +87,20 @@ let n = 0;
 const nextId = () => `SQLI-${String(++n).padStart(2, '0')}`;
 
 try {
-  const initialSyntheticUsers = (
-    await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE '$2b$10$synthetic%'`)
+  const loginRes = await request(
+    port,
+    'POST',
+    '/api/auth/login',
+    { identifier: 'admin01@example.com', password: 'Admin123!' },
+    null
+  );
+  if (loginRes.status !== 200 || !loginRes.json?.token) {
+    throw new Error(`SQLi test oturumu açılamadı: HTTP ${loginRes.status}`);
+  }
+  defaultToken = loginRes.json.token;
+
+  const initialHashedUsers = (
+    await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE 'scrypt$%'`)
   ).rows[0].n;
 
   // --- A. Metin tabanlı sorgu parametreleri (GET filtreleri) ---
@@ -208,12 +225,25 @@ try {
     });
   }
 
+  // --- F. Kimlik doğrulama uç noktası (POST /api/auth/login) SQL enjeksiyon direnci ---
+  for (const p of PAYLOADS) {
+    const body = { identifier: p.value, password: p.value };
+    await record({
+      id: nextId(), title: `POST /api/auth/login — ${p.name}`, input: JSON.stringify(body),
+      run: () => request(port, 'POST', '/api/auth/login', body, null),
+      check: (res, b, a, t) => noDamage(res, b, a, t, (r) =>
+        r.status === 401 && !r.json?.token
+          ? { pass: true, note: 'HTTP 401 — giriş atlatılmadı, token üretilmedi' }
+          : { pass: false, note: `401 beklendi, HTTP ${r.status} geldi` }),
+    });
+  }
+
   // Son kontrol: kullanıcılar tablosu ve parola özetleri bozulmadı.
-  const chk = await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE '$2b$10$synthetic%'`);
+  const chk = await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE 'scrypt$%'`);
   results.push({
     id: nextId(), title: 'Son durum: users tablosu ve parola özetleri bozulmadı', input: 'SELECT count(*) FROM users ...',
-    status: '-', pass: chk.rows[0].n === initialSyntheticUsers && initialSyntheticUsers > 0,
-    note: `${chk.rows[0].n}/${initialSyntheticUsers} kullanıcı kaydı sağlam`,
+    status: '-', pass: chk.rows[0].n === initialHashedUsers && initialHashedUsers > 0,
+    note: `${chk.rows[0].n}/${initialHashedUsers} kullanıcı kaydı sağlam`,
   });
 } finally {
   server.close();

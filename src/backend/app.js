@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { checkConnection } from './db/pool.js';
+import authRouter from './routes/auth.js';
 import companiesRouter from './routes/companies.js';
 import skillsRouter from './routes/skills.js';
 import rolesRouter from './routes/roles.js';
@@ -56,6 +57,7 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+app.use('/api/auth', authRouter);
 app.use('/api/companies', companiesRouter);
 app.use('/api/skills', skillsRouter);
 app.use('/api/roles', rolesRouter);
