@@ -118,6 +118,10 @@ const dbCases = [
     sql: `INSERT INTO internship_skills (internship_id, skill_id, usage_level) SELECT internship_id, skill_id, 3 FROM internship_skills LIMIT 1` },
   { id: 'DB-UQ-11', type: 'UNIQUE', title: 'Büyük/küçük harf duyarsız yetkinlik tekilliği (vue.js)', expect: '23505',
     sql: `INSERT INTO skills (name, category) VALUES ('vue.js', 'technical')` },
+  { id: 'DB-UQ-12', type: 'UNIQUE', title: 'Aynı username ile ikinci kullanıcı (büyük/küçük harf duyarsız)', expect: '23505',
+    sql: `INSERT INTO users (full_name, username, email, password_hash, role) VALUES ('Kopya Kullanıcı Adı', 'OGRENCI01', 'benzersiz.u1@example.com', 'hash', 'student')` },
+  { id: 'DB-UQ-13', type: 'UNIQUE', title: 'Aynı öğrenci numarası (student_number) ile ikinci kullanıcı', expect: '23505',
+    sql: `INSERT INTO users (full_name, username, student_number, email, password_hash, role) VALUES ('Kopya No', 'benzersiz_no', '20260101', 'benzersiz.n1@example.com', 'hash', 'student')` },
 
   // --- CHECK & Domain Triggers ---
   { id: 'DB-CK-01', type: 'CHECK', title: 'Geçersiz kullanıcı rolü', expect: '23514',
@@ -154,6 +158,8 @@ const dbCases = [
     sql: `INSERT INTO users (full_name, email, password_hash, role, grade_level) VALUES ('Danışman Test', 'danisman.test@example.com', 'hash', 'advisor', 3)` },
   { id: 'DB-CK-17', type: 'CHECK', title: 'skills.name yalnızca boşluklardan oluşamaz', expect: '23514',
     sql: `INSERT INTO skills (name, category) VALUES ('   ', 'tool')` },
+  { id: 'DB-CK-18', type: 'CHECK', title: 'advisor rolündeki kullanıcıya student_number atanamaz', expect: '23514',
+    sql: `INSERT INTO users (full_name, username, student_number, email, password_hash, role) VALUES ('Danışman No Test', 'danisman_no_test', '20269999', 'danisman.no@example.com', 'hash', 'advisor')` },
 ];
 
 async function runDbCase(c) {
@@ -253,13 +259,30 @@ const apiCases = [
     body: { name: 'Bool Firma', sector_id: true, city: 'Ankara', company_size: 'small' }, expectStatus: 400 },
   { id: 'API-29', type: 'Sınır', title: 'POST /api/skills — 100KB üstü istek gövdesi (413)', method: 'POST', path: '/api/skills',
     rawBody: JSON.stringify({ name: 'Büyük Gövde', category: 'tool', description: 'x'.repeat(120 * 1024) }), expectStatus: 413 },
+  { id: 'API-30', type: 'Auth', title: 'GET /api/companies — token olmadan erişim reddi (401)', method: 'GET', path: '/api/companies',
+    auth: 'none', expectStatus: 401 },
+  { id: 'API-31', type: 'Auth', title: 'GET /api/companies — geçersiz JWT token reddi (401)', method: 'GET', path: '/api/companies',
+    auth: 'invalid', expectStatus: 401 },
+  { id: 'API-32', type: 'Auth', title: 'POST /api/auth/login — hatalı şifre ile giriş reddi (401)', method: 'POST', path: '/api/auth/login',
+    auth: 'none', body: { identifier: 'ogrenci01@example.com', password: 'YanlisSifre!' }, expectStatus: 401 },
+  { id: 'API-33', type: 'RBAC', title: 'POST /api/auth/login — yanlış rol sekmesiyle giriş reddi (403)', method: 'POST', path: '/api/auth/login',
+    auth: 'none', body: { identifier: 'ogrenci01', password: 'Ogrenci123!', role: 'admin' }, expectStatus: 403 },
+  { id: 'API-34', type: 'RBAC', title: 'POST /api/companies — öğrenci rolüyle yazma reddi (403)', method: 'POST', path: '/api/companies',
+    auth: 'student', body: { name: 'Yetkisiz Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, expectStatus: 403 },
+  { id: 'API-35', type: 'RBAC', title: 'GET /api/reports/top-skills — öğrenci rolüne kapalı (403)', method: 'GET', path: '/api/reports/top-skills',
+    auth: 'student', expectStatus: 403 },
+  { id: 'API-36', type: 'RBAC', title: 'GET /api/explore/role-skills — öğrenci rolüne kapalı (403)', method: 'GET', path: '/api/explore/role-skills',
+    auth: 'student', expectStatus: 403 },
 ];
 
-function request(port, method, path, body, rawBody) {
+function request(port, method, path, body, rawBody, token = null) {
   return new Promise((resolve, reject) => {
     const payload = rawBody ?? (body ? JSON.stringify(body) : undefined);
+    const headers = {};
+    if (payload) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
     const req = http.request(
-      { host: '127.0.0.1', port, method, path, headers: payload ? { 'Content-Type': 'application/json' } : {} },
+      { host: '127.0.0.1', port, method, path, headers },
       (res) => {
         let data = '';
         res.on('data', (d) => (data += d));
@@ -274,6 +297,14 @@ function request(port, method, path, body, rawBody) {
     if (payload) req.write(payload);
     req.end();
   });
+}
+
+async function loginToken(port, identifier, password) {
+  const res = await request(port, 'POST', '/api/auth/login', { identifier, password });
+  if (res.status !== 200 || !res.json?.token) {
+    throw new Error(`Test oturumu açılamadı (${identifier}): HTTP ${res.status} ${JSON.stringify(res.json)}`);
+  }
+  return res.json.token;
 }
 
 async function resolveRefs() {
@@ -295,11 +326,17 @@ async function resolveRefs() {
 
 async function runApiCases(port) {
   const refs = await resolveRefs();
+  const adminToken = await loginToken(port, 'admin01@example.com', 'Admin123!');
+  const studentToken = await loginToken(port, 'ogrenci01@example.com', 'Ogrenci123!');
   const sub = (v) => (typeof v === 'string' && refs[v] !== undefined ? refs[v] : v);
   for (const c of apiCases) {
     const path = c.path.replace(/@\w+/, (m) => refs[m]);
     const body = c.body ? Object.fromEntries(Object.entries(c.body).map(([k, v]) => [k, sub(v)])) : undefined;
-    const res = await request(port, c.method, path, body, c.rawBody);
+    let token = adminToken;
+    if (c.auth === 'none') token = null;
+    else if (c.auth === 'invalid') token = 'gecersiz.jwt.token';
+    else if (c.auth === 'student') token = studentToken;
+    const res = await request(port, c.method, path, body, c.rawBody, token);
     const message = res.json?.error ?? '';
     const pass = res.status === c.expectStatus;
     results.push({
