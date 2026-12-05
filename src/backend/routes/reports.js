@@ -12,8 +12,10 @@ import {
   parseEnum,
   parsePositiveInt,
 } from '../middleware/errorHandler.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
+router.use(requireAuth);
 
 // Arayüz seçim kutuları (öğrenci, sektör, pozisyon)
 router.get('/options', async (req, res, next) => {
@@ -44,6 +46,9 @@ router.get('/skill-gap', async (req, res, next) => {
     }
 
     const parsedStudentId = parsePositiveInt(student_id, 'student_id');
+    if (req.user.role === 'student' && parsedStudentId !== req.user.id) {
+      throw new HttpError(403, 'Öğrenciler yalnızca kendi yetkinlik analizini görüntüleyebilir.');
+    }
     const result = hasRole
       ? await getSkillGapByRole(parsedStudentId, parsePositiveInt(role_id, 'role_id'))
       : await getSkillGapBySector(parsedStudentId, parsePositiveInt(sector_id, 'sector_id'));
@@ -64,8 +69,8 @@ router.get('/skill-gap', async (req, res, next) => {
   }
 });
 
-// Rapor 1: En Çok Talep Edilen Yetkinlikler
-router.get('/top-skills', async (req, res, next) => {
+// Rapor 1: En Çok Talep Edilen Yetkinlikler (Koordinatör / Admin)
+router.get('/top-skills', requireRole('advisor', 'admin'), async (req, res, next) => {
   try {
     const filters = {};
     if (req.query.sector_id !== undefined && req.query.sector_id !== '') {
@@ -89,8 +94,8 @@ router.get('/top-skills', async (req, res, next) => {
   }
 });
 
-// Rapor 2: Öğrenci Yetkinlik Boşlukları ve Hazırlık Özeti
-router.get('/student-gaps', async (req, res, next) => {
+// Rapor 2: Öğrenci Yetkinlik Boşlukları ve Hazırlık Özeti (Koordinatör / Admin)
+router.get('/student-gaps', requireRole('advisor', 'admin'), async (req, res, next) => {
   try {
     const filters = {};
     if (req.query.sector_id !== undefined && req.query.sector_id !== '') {

@@ -17,8 +17,10 @@ import {
   parsePositiveInt,
   requireText,
 } from '../middleware/errorHandler.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
+router.use(requireAuth);
 
 function parseOptionalRating(value) {
   if (value === null || value === undefined) return null;
@@ -41,6 +43,12 @@ router.get('/', async (req, res, next) => {
     const filters = {};
     if (req.query.student_id !== undefined && req.query.student_id !== '') {
       filters.student_id = parsePositiveInt(req.query.student_id, 'student_id');
+    }
+    if (req.user.role === 'student') {
+      if (filters.student_id !== undefined && filters.student_id !== req.user.id) {
+        throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını görüntüleyebilir.');
+      }
+      filters.student_id = req.user.id;
     }
     if (req.query.company_id !== undefined && req.query.company_id !== '') {
       filters.company_id = parsePositiveInt(req.query.company_id, 'company_id');
@@ -68,6 +76,9 @@ router.get('/:id', async (req, res, next) => {
     const internship = await findInternshipById(id);
     if (!internship) {
       throw new HttpError(404, 'Staj kaydı bulunamadı.');
+    }
+    if (req.user.role === 'student' && Number(internship.student_id) !== req.user.id) {
+      throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını görüntüleyebilir.');
     }
     res.json({ data: internship });
   } catch (err) {
@@ -102,6 +113,9 @@ router.post('/', async (req, res, next) => {
     }
 
     const parsedStudentId = parsePositiveInt(student_id, 'student_id');
+    if (req.user.role === 'student' && parsedStudentId !== req.user.id) {
+      throw new HttpError(403, 'Öğrenciler yalnızca kendi adlarına staj kaydı oluşturabilir.');
+    }
     const parsedCompanyId = parsePositiveInt(company_id, 'company_id');
     const parsedRoleId =
       role_id !== null && role_id !== undefined && role_id !== ''
@@ -209,6 +223,14 @@ router.put('/:id', async (req, res, next) => {
     if (!existing) {
       throw new HttpError(404, 'Staj kaydı bulunamadı.');
     }
+    if (req.user.role === 'student') {
+      if (Number(existing.student_id) !== req.user.id) {
+        throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını güncelleyebilir.');
+      }
+      if (payload.student_id !== undefined && payload.student_id !== req.user.id) {
+        throw new HttpError(403, 'Staj kaydını başka bir öğrenciye atayamazsınız.');
+      }
+    }
 
     if (payload.student_id !== undefined) {
       const userCheck = await isStudentUser(payload.student_id);
@@ -238,10 +260,14 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const id = parsePositiveInt(req.params.id);
-    const deleted = await deleteInternship(id);
-    if (!deleted) {
+    const existing = await findInternshipById(id);
+    if (!existing) {
       throw new HttpError(404, 'Staj kaydı bulunamadı.');
     }
+    if (req.user.role === 'student' && Number(existing.student_id) !== req.user.id) {
+      throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını silebilir.');
+    }
+    const deleted = await deleteInternship(id);
     res.json({ message: 'Staj kaydı silindi.', data: deleted });
   } catch (err) {
     next(err);

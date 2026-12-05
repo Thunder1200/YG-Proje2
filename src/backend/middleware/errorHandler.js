@@ -169,6 +169,7 @@ const DOMAIN_CONSTRAINT_MESSAGES = {
   chk_internships_student_role: 'Staj kaydı yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
   chk_internships_sector_match: 'Seçilen pozisyon, firmanın bağlı olduğu sektöre ait olmalıdır.',
   chk_student_skills_student_role: 'Yetkinlik profili yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
+  chk_users_student_number_role: 'Öğrenci numarası yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
 };
 
 export function errorHandler(err, req, res, next) {

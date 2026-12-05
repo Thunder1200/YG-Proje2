@@ -17,8 +17,10 @@ import {
   parseOptionalQueryText,
   parsePositiveInt,
 } from '../middleware/errorHandler.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = Router();
+router.use(requireAuth, requireRole('advisor', 'admin'));
 
 function parseLevel(value, fieldName = 'min_level') {
   const n = parsePositiveInt(value, fieldName);

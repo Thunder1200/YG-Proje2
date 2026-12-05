@@ -21,14 +21,27 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const baseUrl = `http://127.0.0.1:${port}`;
 
-async function req(method, path, body) {
+let defaultToken = null;
+
+async function req(method, path, body, token = defaultToken) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${baseUrl}${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
   return { status: res.status, json };
+}
+
+async function loginAs(identifier, password, role) {
+  const payload = role ? { identifier, password, role } : { identifier, password };
+  const res = await req('POST', '/api/auth/login', payload, null);
+  assert.equal(res.status, 200, `${identifier} girişi 200 dönmeli (gelen: ${res.status})`);
+  assert.ok(res.json?.token, `${identifier} için JWT token dönmeli`);
+  return res.json;
 }
 
 const results = [];
@@ -45,9 +58,12 @@ async function scenario(id, title, fn) {
 }
 
 try {
+  const adminSession = await loginAs('admin01@example.com', 'Admin123!', 'admin');
+  defaultToken = adminSession.token;
+
   // E2E-01: Sağlık kontrolü, bilinmeyen rota (404) ve seed seçim verileri
   await scenario('E2E-01', 'Sistem sağlığı, 404 kontrolü ve başlangıç seçim verileri', async () => {
-    const h = await req('GET', '/api/health');
+    const h = await req('GET', '/api/health', undefined, null);
     assert.equal(h.status, 200);
     assert.equal(h.json.status, 'ok');
     assert.equal(h.json.database, 'connected');
@@ -323,6 +339,79 @@ try {
       if (emptyRoleId) await req('DELETE', `/api/roles/${emptyRoleId}`);
     }
     return 'Öğrenci 07 (%100), Öğrenci 10 (%0) ve boş pozisyon (%0) doğrulandı';
+  });
+
+  // E2E-09: Rol bazlı kimlik doğrulama (Login & JWT) ve RBAC erişim denetimi
+  await scenario('E2E-09', 'Rol bazlı kimlik doğrulama (Login & JWT) ve yetkilendirme (RBAC)', async () => {
+    // 1. E-posta, kullanıcı adı ve öğrenci numarası ile giriş + parola özetinin dönmemesi
+    const studentLogin = await loginAs('ogrenci01@example.com', 'Ogrenci123!', 'student');
+    assert.equal(studentLogin.role, 'student');
+    assert.equal(studentLogin.user.id, 1);
+    assert.equal(studentLogin.user.password_hash, undefined);
+
+    const studentByNo = await loginAs('20260107', 'Ogrenci123!');
+    assert.equal(studentByNo.role, 'student');
+    assert.equal(studentByNo.user.id, 9);
+
+    const advisorLogin = await loginAs('danisman01', 'Danisman123!', 'coordinator');
+    assert.equal(advisorLogin.role, 'advisor');
+    assert.equal(advisorLogin.user.id, 7);
+    assert.equal(advisorLogin.user.password_hash, undefined);
+
+    // 2. /api/auth/me token doğrulaması
+    const meOk = await req('GET', '/api/auth/me', undefined, studentLogin.token);
+    assert.equal(meOk.status, 200);
+    assert.equal(meOk.json.user.email, 'ogrenci01@example.com');
+
+    const meNoToken = await req('GET', '/api/auth/me', undefined, null);
+    assert.equal(meNoToken.status, 401);
+
+    const meBadToken = await req('GET', '/api/auth/me', undefined, 'bozuk.jwt.imza');
+    assert.equal(meBadToken.status, 401);
+
+    // 3. Hatalı şifre (401) ve rol uyuşmazlığı (403)
+    const badPass = await req('POST', '/api/auth/login', { identifier: 'ogrenci01', password: 'Yanlis123!' }, null);
+    assert.equal(badPass.status, 401);
+
+    const unknownUser = await req('POST', '/api/auth/login', { identifier: 'olmayan@example.com', password: 'Admin123!' }, null);
+    assert.equal(unknownUser.status, 401);
+
+    const wrongRole = await req('POST', '/api/auth/login', { identifier: 'ogrenci01', password: 'Ogrenci123!', role: 'coordinator' }, null);
+    assert.equal(wrongRole.status, 403);
+
+    // 4. Öğrenci RBAC kısıtları (kendi kaydına 200, başkasının kaydına ve yönetim/rapor uçlarına 403)
+    const ownGap = await req('GET', '/api/reports/skill-gap?student_id=1&role_id=1', undefined, studentLogin.token);
+    assert.equal(ownGap.status, 200);
+
+    const otherGap = await req('GET', '/api/reports/skill-gap?student_id=2&role_id=1', undefined, studentLogin.token);
+    assert.equal(otherGap.status, 403);
+
+    const ownInternships = await req('GET', '/api/internships?student_id=1', undefined, studentLogin.token);
+    assert.equal(ownInternships.status, 200);
+
+    const otherInternships = await req('GET', '/api/internships?student_id=2', undefined, studentLogin.token);
+    assert.equal(otherInternships.status, 403);
+
+    const studentWriteComp = await req('POST', '/api/companies', { name: 'Red Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, studentLogin.token);
+    assert.equal(studentWriteComp.status, 403);
+
+    const studentTopSkills = await req('GET', '/api/reports/top-skills', undefined, studentLogin.token);
+    assert.equal(studentTopSkills.status, 403);
+
+    const studentExplore = await req('GET', '/api/explore/role-skills', undefined, studentLogin.token);
+    assert.equal(studentExplore.status, 403);
+
+    // 5. Koordinatör/Danışman RBAC (rapor ve keşif 200, katalog yazma 403)
+    const advisorTopSkills = await req('GET', '/api/reports/top-skills?limit=5', undefined, advisorLogin.token);
+    assert.equal(advisorTopSkills.status, 200);
+
+    const advisorExplore = await req('GET', '/api/explore/role-skills?sector_id=1', undefined, advisorLogin.token);
+    assert.equal(advisorExplore.status, 200);
+
+    const advisorWriteComp = await req('POST', '/api/companies', { name: 'Danışman Red Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, advisorLogin.token);
+    assert.equal(advisorWriteComp.status, 403);
+
+    return 'student/advisor/admin girişleri, JWT doğrulaması, 401/403 RBAC sınırları doğrulandı';
   });
 } finally {
   server.close();
