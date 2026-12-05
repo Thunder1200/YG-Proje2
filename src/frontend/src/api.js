@@ -1,17 +1,39 @@
-// Basit fetch sarmalayıcı: hata durumunda backend'in Türkçe mesajını Error olarak fırlatır.
+// Basit fetch sarmalayıcı: JWT Bearer başlığını ekler, hata durumunda backend'in Türkçe mesajını fırlatır.
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = fn;
+}
+
 async function request(method, url, body) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const token = localStorage.getItem('yg_auth_token');
+  if (token) headers.Authorization = `Bearer ${token}`;
+
   let res;
   try {
     res = await fetch(url, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      headers: Object.keys(headers).length ? headers : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error('Sunucuya ulaşılamadı. Backend çalışıyor mu?');
   }
+
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `İstek başarısız (HTTP ${res.status}).`);
+  if (!res.ok) {
+    const err = new Error(data.error || `İstek başarısız (HTTP ${res.status}).`);
+    err.status = res.status;
+    err.data = data;
+
+    if (res.status === 401 && !url.startsWith('/api/auth/login') && unauthorizedHandler) {
+      unauthorizedHandler(err);
+    }
+    throw err;
+  }
   return data;
 }
 

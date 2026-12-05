@@ -1,6 +1,8 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue';
 import { api } from '../api.js';
+import { authState, currentRole } from '../auth.js';
+import { fetchUpdatedStudents, openAddStudentModal, studentsRevision } from '../studentModal.js';
 import { notify, notifyError } from '../toast.js';
 import {
   STATUSES,
@@ -14,6 +16,7 @@ import {
 } from '../lib.js';
 
 const props = defineProps({ mode: { type: String, default: 'student' } }); // student | all
+const isStudent = computed(() => currentRole.value === 'student');
 
 const formCard = ref(null);
 const items = ref([]);
@@ -33,7 +36,11 @@ const filters = reactive({
 });
 const empty = () => ({
   id: null,
-  student_id: props.mode === 'student' ? filters.student_id : '',
+  student_id: isStudent.value
+    ? authState.user?.id || ''
+    : props.mode === 'student'
+      ? filters.student_id
+      : '',
   company_id: '',
   role_id: '',
   start_date: '',
@@ -47,7 +54,13 @@ const form = reactive(empty());
 const errors = reactive({});
 
 const hasFilters = computed(() =>
-  Boolean(filters.student_id || filters.company_id || filters.role_id || filters.status || filters.work_mode)
+  Boolean(
+    (!isStudent.value && filters.student_id) ||
+      filters.company_id ||
+      filters.role_id ||
+      filters.status ||
+      filters.work_mode
+  )
 );
 
 // Seçilen firmanın sektörüne ait pozisyonları filtrele (DB domain kuralıyla uyumlu)
@@ -59,6 +72,7 @@ const availableRoles = computed(() => {
 });
 
 function validStoredStudentId() {
+  if (isStudent.value) return authState.user?.id || '';
   const stored = localStorage.getItem('studentId') || '';
   if (!stored) return '';
   const match = students.value.find((s) => String(s.id) === String(stored));
@@ -99,7 +113,9 @@ function onStudentFilterChange() {
 }
 
 async function load() {
-  if (props.mode === 'student') {
+  if (isStudent.value) {
+    filters.student_id = authState.user?.id || '';
+  } else if (props.mode === 'student') {
     if (filters.student_id) localStorage.setItem('studentId', String(filters.student_id));
     else localStorage.removeItem('studentId');
   }
@@ -115,6 +131,14 @@ async function load() {
   }
 }
 
+watch(studentsRevision, async () => {
+  try {
+    students.value = await fetchUpdatedStudents();
+  } catch (e) {
+    notifyError(e);
+  }
+});
+
 onMounted(async () => {
   try {
     const [optRes, compRes] = await Promise.all([
@@ -124,7 +148,10 @@ onMounted(async () => {
     students.value = optRes.data.students;
     roles.value = optRes.data.roles;
     companies.value = compRes.data;
-    if (props.mode === 'student') {
+    if (isStudent.value) {
+      filters.student_id = authState.user?.id || '';
+      if (!form.id) form.student_id = filters.student_id;
+    } else if (props.mode === 'student') {
       filters.student_id = validStoredStudentId();
       if (!form.id) form.student_id = filters.student_id;
     }
@@ -180,7 +207,7 @@ function reset() {
 }
 
 function resetFilters() {
-  filters.student_id = '';
+  filters.student_id = isStudent.value ? authState.user?.id || '' : '';
   filters.company_id = '';
   filters.role_id = '';
   filters.status = '';
@@ -235,21 +262,29 @@ async function remove(i) {
 </script>
 
 <template>
-  <div class="page-header">
-    <h2 class="page">{{ props.mode === 'all' ? 'Tüm Staj Kayıtları' : 'Staj Kayıtlarım' }}</h2>
-    <p class="sub">
-      {{
-        props.mode === 'all'
-          ? 'Tüm öğrencilerin staj geçmişini ve değerlendirmelerini inceleyin ve yönetin.'
-          : 'Kendi staj kayıtlarınızı ekleyin, güncelleyin ve durumlarına göre takip edin.'
-      }}
-    </p>
+  <div class="page-header-row">
+    <div class="page-header">
+      <h2 class="page">{{ props.mode === 'all' ? 'Tüm Staj Kayıtları' : 'Staj Kayıtlarım' }}</h2>
+      <p class="sub">
+        {{
+          props.mode === 'all'
+            ? 'Tüm öğrencilerin staj geçmişini ve değerlendirmelerini inceleyin ve yönetin.'
+            : 'Kendi staj kayıtlarınızı ekleyin, güncelleyin ve durumlarına göre takip edin.'
+        }}
+      </p>
+    </div>
+    <button v-if="props.mode === 'all' && !isStudent" type="button" @click="openAddStudentModal">
+      + Yeni Öğrenci Ekle
+    </button>
   </div>
 
   <div ref="formCard" class="card">
     <h3>{{ form.id ? 'Staj Kaydını Düzenle' : 'Yeni Staj Kaydı' }}</h3>
     <form class="form-grid" @submit.prevent="save" novalidate>
-      <label>Öğrenci
+      <label v-if="isStudent">Öğrenci
+        <input type="text" :value="authState.user?.full_name || ''" disabled />
+      </label>
+      <label v-else>Öğrenci
         <select v-model="form.student_id" :class="{ invalid: errors.student_id }">
           <option value="">Seçiniz</option>
           <option v-for="s in students" :key="s.id" :value="s.id">{{ s.full_name }}</option>
@@ -304,7 +339,7 @@ async function remove(i) {
 
   <div class="card">
     <div class="filter-bar">
-      <label>Öğrenci
+      <label v-if="!isStudent">Öğrenci
         <select v-model="filters.student_id" @change="onStudentFilterChange">
           <option value="">Tümü</option>
           <option v-for="s in students" :key="s.id" :value="s.id">{{ s.full_name }}</option>

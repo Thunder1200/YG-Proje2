@@ -1320,3 +1320,338 @@ td.actions .action-group {
     max-width: 200px;
   }
 }
+
+/* ---------------- Sidebar Footer, Topbar Actions & Auth Shell ---------------- */
+.topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sidebar-user-meta {
+  min-width: 0;
+}
+
+.sidebar-user-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-user-role {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.sidebar-logout {
+  width: 100%;
+  height: 34px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #e2e8f0;
+  box-shadow: none;
+}
+
+.sidebar-logout:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  box-shadow: none;
+}
+
+.page-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.page-header-row .page-header {
+  margin-bottom: 0;
+}
+
+/* ---------------- Login View ---------------- */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 18px;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(37, 99, 235, 0.1), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(15, 23, 42, 0.08), transparent 44%),
+    var(--bg);
+}
+
+.auth-shell {
+  width: 100%;
+  max-width: 760px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.auth-logo {
+  width: 44px;
+  height: 44px;
+}
+
+.auth-brand h1 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.auth-brand p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-card {
+  padding: 22px 24px;
+}
+
+.role-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.role-tab {
+  height: auto;
+  padding: 11px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-solid);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  white-space: normal;
+  box-shadow: none;
+}
+
+.role-tab:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-hover);
+}
+
+.role-tab.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--ink);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+
+.role-tab-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.role-tab.active .role-tab-head {
+  color: var(--primary-hover);
+}
+
+.role-tab-head svg {
+  width: 16px;
+  height: 16px;
+}
+
+.role-tab-desc {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-form label {
+  min-width: 0;
+}
+
+.password-field {
+  display: flex;
+  gap: 8px;
+}
+
+.password-toggle {
+  flex-shrink: 0;
+}
+
+.auth-error {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.auth-submit {
+  height: 40px;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.demo-card {
+  padding: 18px 22px;
+}
+
+.demo-header h3 {
+  margin: 0 0 3px;
+  font-size: 13.5px;
+}
+
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.demo-item {
+  border: 1px solid var(--line-solid);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  padding: 11px 12px;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.demo-item.selected {
+  border-color: var(--primary-border);
+  background: #f8fbff;
+}
+
+.demo-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.demo-creds {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.demo-creds code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--ink);
+  background: rgba(15, 23, 42, 0.04);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* ---------------- Modal Dialog ---------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 620px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line-solid);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-float);
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.modal-head h3 {
+  margin: 0 0 3px;
+  font-size: 16px;
+}
+
+.modal-close {
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 720px) {
+  .role-tabs,
+  .demo-grid {
+    grid-template-columns: 1fr;
+  }
+}
