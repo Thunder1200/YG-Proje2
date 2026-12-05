@@ -1,6 +1,7 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, watch, onMounted } from 'vue';
 import { api } from '../api.js';
+import { openAddStudentModal, studentsRevision } from '../studentModal.js';
 import { notifyError } from '../toast.js';
 import { CATEGORIES, label, scoreTone, sectorCover, userAvatar } from '../lib.js';
 
@@ -64,14 +65,21 @@ onMounted(async () => {
   loadAll();
 });
 
+watch(studentsRevision, () => {
+  loadAll();
+});
+
 const prio = { critical: 'bad', high: 'warn', balanced: 'ok' };
 const prioLabels = { critical: 'Kritik', high: 'Yüksek', balanced: 'Dengeli' };
 </script>
 
 <template>
-  <div class="page-header">
-    <h2 class="page">Koordinatör Raporları</h2>
-    <p class="sub">Sektör talebi ve öğrenci yetkinlikleri arasındaki boşlukları karar destek özetleriyle izleyin.</p>
+  <div class="page-header-row">
+    <div class="page-header">
+      <h2 class="page">Koordinatör Raporları</h2>
+      <p class="sub">Sektör talebi ve öğrenci yetkinlikleri arasındaki boşlukları karar destek özetleriyle izleyin.</p>
+    </div>
+    <button type="button" @click="openAddStudentModal">+ Yeni Öğrenci Ekle</button>
   </div>
 
   <div class="filter-bar">
