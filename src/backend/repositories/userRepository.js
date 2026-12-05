@@ -28,6 +28,63 @@ export async function findUserForLogin(identifier) {
 }
 
 /**
+ * Giriş ekranı e-posta, kullanıcı adı ve öğrenci numarasını tek bir "identifier" alanında
+ * aradığı için, yeni kaydın bu değerlerinden biri başka bir kullanıcının HERHANGİ bir
+ * tanımlayıcısıyla (büyük/küçük harf duyarsız) çakışmamalıdır. Sütun bazlı UNIQUE
+ * kısıtları bu çapraz çakışmayı yakalamaz.
+ * @param {{ email: string, student_number: string, username: string|null }} identifiers
+ * @returns {Promise<string[]>} çakışan alan adları ('email', 'student_number', 'username')
+ */
+export async function findIdentifierConflicts({ email, student_number, username }) {
+  const sql = `
+    SELECT v.field
+    FROM (VALUES ('email', $1::text), ('student_number', $2::text), ('username', $3::text)) AS v(field, val)
+    WHERE v.val IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM users u
+        WHERE LOWER(btrim(u.email)) = LOWER(v.val)
+           OR LOWER(btrim(COALESCE(u.username, ''))) = LOWER(v.val)
+           OR LOWER(btrim(COALESCE(u.student_number, ''))) = LOWER(v.val)
+      )
+  `;
+
+  const result = await query(sql, [email, student_number, username]);
+  return result.rows.map((row) => row.field);
+}
+
+/**
+ * Yeni öğrenci kaydı oluşturur. Rol her zaman 'student' olarak yazılır.
+ * Dönen kayıt parola özetini içermez.
+ */
+export async function createStudent({
+  full_name,
+  email,
+  student_number,
+  username = null,
+  password_hash,
+  department = null,
+  grade_level = null,
+}) {
+  const sql = `
+    INSERT INTO users (full_name, email, student_number, username, password_hash, role, department, grade_level)
+    VALUES ($1, $2, $3, $4, $5, 'student', $6, $7)
+    RETURNING id, full_name, username, student_number, email, role, department, grade_level, created_at
+  `;
+
+  const result = await query(sql, [
+    full_name,
+    email,
+    student_number,
+    username,
+    password_hash,
+    department,
+    grade_level,
+  ]);
+  return result.rows[0];
+}
+
+/**
  * Token doğrulaması sonrasında güvenli (parola özetsiz) kullanıcı profilini getirir.
  */
 export async function findSafeUserById(id) {
