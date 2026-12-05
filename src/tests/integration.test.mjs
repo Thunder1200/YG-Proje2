@@ -413,6 +413,95 @@ try {
 
     return 'student/advisor/admin girişleri, JWT doğrulaması, 401/403 RBAC sınırları doğrulandı';
   });
+
+  // E2E-10: Yeni öğrenci ekleme (POST /api/students, Issue #45)
+  await scenario('E2E-10', 'Admin/Koordinatör yeni öğrenci ekler, öğrenci kendi bilgileriyle giriş yapar', async () => {
+    const advisorToken = (await loginAs('danisman01', 'Danisman123!', 'coordinator')).token;
+    const studentToken = (await loginAs('ogrenci01', 'Ogrenci123!', 'student')).token;
+    const base = {
+      full_name: 'E2E Yeni Öğrenci',
+      email: 'e2e10-ogrenci@example.com',
+      student_number: 'E2E10-001',
+      username: 'e2e10.ogrenci',
+      password: 'YeniSifre123!',
+      department: 'Yazılım Mühendisliği',
+      grade_level: 2,
+    };
+
+    try {
+      // 1. Admin ekler: 201, rol 'student', parola özeti dönmez
+      const created = await req('POST', '/api/students', base);
+      assert.equal(created.status, 201, `201 bekleniyordu (gelen: ${created.status} ${created.json?.error || ''})`);
+      const student = created.json.data;
+      assert.equal(student.role, 'student');
+      assert.equal(student.student_number, 'E2E10-001');
+      assert.equal(student.password_hash, undefined);
+
+      // 2. Öğrenci listelerinde anında görünür
+      const opt = await req('GET', '/api/reports/options');
+      assert.ok(opt.json.data.students.some((s) => s.id === student.id), 'yeni öğrenci listede olmalı');
+
+      // 3. Öğrenci e-posta, öğrenci numarası ve kullanıcı adıyla giriş yapabilir
+      for (const identifier of ['e2e10-ogrenci@example.com', 'E2E10-001', 'e2e10.ogrenci']) {
+        const login = await loginAs(identifier, 'YeniSifre123!', 'student');
+        assert.equal(login.user.id, student.id);
+      }
+
+      // 4. Tekrarlı kayıtlar 409 ve ilgili alanı belirtir (büyük/küçük harf duyarsız)
+      const dupEmail = await req('POST', '/api/students', { ...base, email: 'E2E10-OGRENCI@example.com', student_number: 'E2E10-002', username: null });
+      assert.equal(dupEmail.status, 409);
+      assert.equal(dupEmail.json.field, 'email');
+      assert.ok(dupEmail.json.constraint.includes('email'));
+
+      const dupNumber = await req('POST', '/api/students', { ...base, email: 'e2e10-b@example.com', student_number: 'e2e10-001', username: null });
+      assert.equal(dupNumber.status, 409);
+      assert.equal(dupNumber.json.field, 'student_number');
+
+      // Kullanıcı adı, başka bir öğrencinin numarasıyla çakışırsa giriş belirsizleşeceği için reddedilir
+      const crossDup = await req('POST', '/api/students', { ...base, email: 'e2e10-c@example.com', student_number: 'E2E10-003', username: '20260101' });
+      assert.equal(crossDup.status, 409);
+      assert.equal(crossDup.json.field, 'username');
+
+      // 5. Doğrulama hataları 400
+      const { password: _omit, ...noPassword } = base;
+      const invalidBodies = [
+        noPassword,
+        { ...base, email: 'gecersiz-eposta', student_number: 'E2E10-004', username: null },
+        { ...base, email: 'e2e10-d@example.com', student_number: 'E2E10-004', username: null, grade_level: 5 },
+        { ...base, email: 'e2e10-d@example.com', student_number: 'E2E10-004', username: null, password: '  12  ' },
+        { ...base, email: 'e2e10-d@example.com', student_number: '   ', username: null },
+        { ...base, email: 'e2e10-d@example.com', student_number: 'E2E10-004', username: 'geçersiz kullanıcı' },
+      ];
+      for (const body of invalidBodies) {
+        const r = await req('POST', '/api/students', body);
+        assert.equal(r.status, 400, `400 bekleniyordu: ${JSON.stringify(body)} (gelen: ${r.status})`);
+      }
+
+      // 6. Yetki: öğrenci 403, oturumsuz 401
+      const asStudent = await req('POST', '/api/students', { ...base, email: 'e2e10-e@example.com', student_number: 'E2E10-005', username: null }, studentToken);
+      assert.equal(asStudent.status, 403);
+      const noToken = await req('POST', '/api/students', { ...base, email: 'e2e10-e@example.com', student_number: 'E2E10-005', username: null }, null);
+      assert.equal(noToken.status, 401);
+
+      // 7. Koordinatör ekleyebilir; gövdedeki role:'admin' dikkate alınmaz, parola login ile aynı biçimde kırpılır
+      const byAdvisor = await req('POST', '/api/students', {
+        full_name: 'E2E Koordinatör Öğrencisi',
+        email: 'e2e10-f@example.com',
+        student_number: 'E2E10-006',
+        password: '  Bosluklu123  ',
+        role: 'admin',
+      }, advisorToken);
+      assert.equal(byAdvisor.status, 201);
+      assert.equal(byAdvisor.json.data.role, 'student');
+      assert.equal(byAdvisor.json.data.grade_level, null);
+      const trimmedLogin = await loginAs('E2E10-006', 'Bosluklu123', 'student');
+      assert.equal(trimmedLogin.user.id, byAdvisor.json.data.id);
+
+      return 'öğrenci ekleme 201, listede görünme, 3 yolla giriş, 409 (e-posta/no/çapraz), 400, 401/403 doğrulandı';
+    } finally {
+      await pool.query(`DELETE FROM users WHERE email ILIKE 'e2e10-%@example.com'`);
+    }
+  });
 } finally {
   server.close();
   await pool.end();
