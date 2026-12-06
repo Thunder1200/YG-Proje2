@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { createStudent, findIdentifierConflicts } from '../repositories/userRepository.js';
 import { HttpError, parseOptionalText, requireText } from '../middleware/errorHandler.js';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
-import { hashPassword } from '../utils/auth.js';
+import { hashPasswordAsync } from '../utils/auth.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('advisor', 'admin'));
@@ -99,7 +99,7 @@ router.post('/', async (req, res, next) => {
         email: cleanEmail,
         student_number: cleanStudentNumber,
         username: cleanUsername,
-        password_hash: hashPassword(cleanPassword),
+        password_hash: await hashPasswordAsync(cleanPassword),
         department: cleanDepartment,
         grade_level: gradeLevel,
       });

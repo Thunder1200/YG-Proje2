@@ -51,14 +51,25 @@ function buildSkillGapSummary(items, targetLabel) {
   };
 }
 
-export async function getReportOptions() {
+export async function getReportOptions({ studentId = null } = {}) {
+  const studentsQuery =
+    studentId !== null
+      ? query(
+          `SELECT id, full_name, department, grade_level
+           FROM users
+           WHERE role = 'student' AND id = $1
+           ORDER BY id ASC`,
+          [studentId]
+        )
+      : query(
+          `SELECT id, full_name, department, grade_level
+           FROM users
+           WHERE role = 'student'
+           ORDER BY id ASC`
+        );
+
   const [studentsRes, sectorsRes, rolesRes] = await Promise.all([
-    query(
-      `SELECT id, full_name, department, grade_level
-       FROM users
-       WHERE role = 'student'
-       ORDER BY id ASC`
-    ),
+    studentsQuery,
     query(
       `SELECT id, name, description
        FROM sectors

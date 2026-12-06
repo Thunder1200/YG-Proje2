@@ -25,6 +25,7 @@ const roles = ref([]);
 const companies = ref([]);
 const loading = ref(true);
 const saving = ref(false);
+const deletingId = ref(null);
 let loadSeq = 0;
 
 const filters = reactive({
@@ -249,7 +250,9 @@ async function save() {
 }
 
 async function remove(i) {
+  if (deletingId.value !== null) return;
   if (!confirm(`${i.student_name} – ${i.company_name} staj kaydı silinsin mi?`)) return;
+  deletingId.value = i.id;
   try {
     await api.del(`/api/internships/${i.id}`);
     if (form.id === i.id) reset();
@@ -257,6 +260,8 @@ async function remove(i) {
     await load();
   } catch (e) {
     notifyError(e);
+  } finally {
+    deletingId.value = null;
   }
 }
 </script>
@@ -445,7 +450,9 @@ async function remove(i) {
               <td class="actions">
                 <div class="action-group">
                   <button class="secondary btn-sm" @click="edit(i)">Düzenle</button>
-                  <button class="danger btn-sm" @click="remove(i)">Sil</button>
+                  <button class="danger btn-sm" :disabled="deletingId === i.id" @click="remove(i)">
+                    {{ deletingId === i.id ? 'Siliniyor...' : 'Sil' }}
+                  </button>
                 </div>
               </td>
             </tr>

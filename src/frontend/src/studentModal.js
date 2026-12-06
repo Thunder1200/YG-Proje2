@@ -13,6 +13,11 @@ export function closeAddStudentModal() {
   isAddStudentOpen.value = false;
 }
 
+export function resetStudentModalState() {
+  isAddStudentOpen.value = false;
+  lastCreatedStudent.value = null;
+}
+
 export function notifyStudentCreated(student) {
   lastCreatedStudent.value = student || null;
   studentsRevision.value += 1;

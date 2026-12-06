@@ -35,30 +35,36 @@ if [[ ! -d "$ROOT/src/backend/node_modules" ]]; then
 fi
 
 cd "$ROOT"
-while IFS='=' read -r key value; do
+while IFS='=' read -r key value || [[ -n "$key" ]]; do
   key="${key//$'\r'/}"
   value="${value//$'\r'/}"
+  key="${key#"${key%%[![:space:]]*}"}"
+  key="${key%"${key##*[![:space:]]}"}"
   [[ -z "$key" || "$key" == \#* ]] && continue
+  if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
+    value="${value:1:${#value}-2}"
+  fi
   export "$key=$value"
 done <"$ENV_FILE"
 
+unset DATABASE_URL
 export PGDATABASE="yg_test"
 FAILED=0
 
 echo "=================================================="
-echo " 1) Veri Bütünlüğü Testleri (85 Test)"
+echo " 1) Veri Bütünlüğü Testleri (100 Test)"
 echo "=================================================="
 node src/tests/integrity.test.mjs || FAILED=1
 
 echo ""
 echo "=================================================="
-echo " 2) SQL Injection ve Güvenlik Testleri (93 Test)"
+echo " 2) SQL Injection ve Güvenlik Testleri (103 Test)"
 echo "=================================================="
 node src/tests/sql-injection.test.mjs || FAILED=1
 
 echo ""
 echo "=================================================="
-echo " 3) Uçtan Uca Entegrasyon Testleri (8 Senaryo)"
+echo " 3) Uçtan Uca Entegrasyon Testleri (10 Senaryo)"
 echo "=================================================="
 node src/tests/integration.test.mjs || FAILED=1
 

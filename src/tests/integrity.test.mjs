@@ -14,6 +14,7 @@ process.env.PGDATABASE ??= 'yg_test';
 
 const { default: app } = await import('../backend/app.js');
 const { pool } = await import('../backend/db/pool.js');
+const { signToken } = await import('../backend/utils/auth.js');
 
 const results = [];
 
@@ -160,12 +161,18 @@ const dbCases = [
     sql: `INSERT INTO skills (name, category) VALUES ('   ', 'tool')` },
   { id: 'DB-CK-18', type: 'CHECK', title: 'advisor rolündeki kullanıcıya student_number atanamaz', expect: '23514',
     sql: `INSERT INTO users (full_name, username, student_number, email, password_hash, role) VALUES ('Danışman No Test', 'danisman_no_test', '20269999', 'danisman.no@example.com', 'hash', 'advisor')` },
+  { id: 'DB-CK-19', type: 'CHECK', title: 'Stajı olan firmanın sector_id değeri pozisyon sektörüyle çelişecek şekilde değiştirilemez', expect: '23514',
+    sql: `UPDATE companies c SET sector_id = (SELECT s.id FROM sectors s WHERE s.id <> c.sector_id LIMIT 1) WHERE c.id = (SELECT i.company_id FROM internships i WHERE i.role_id IS NOT NULL LIMIT 1)` },
+  { id: 'DB-CK-20', type: 'CHECK', title: 'Stajı olan pozisyonun sector_id değeri firma sektörüyle çelişecek şekilde değiştirilemez', expect: '23514',
+    sql: `UPDATE career_roles r SET sector_id = (SELECT s.id FROM sectors s WHERE s.id <> r.sector_id LIMIT 1) WHERE r.id = (SELECT i.role_id FROM internships i WHERE i.role_id IS NOT NULL LIMIT 1)` },
 ];
 
 async function runDbCase(c) {
   const client = await pool.connect();
+  let inTx = false;
   try {
     await client.query('BEGIN');
+    inTx = true;
     let actual = 'OK';
     let message = '';
     let constraint = '';
@@ -184,7 +191,6 @@ async function runDbCase(c) {
       verifyOk = val === c.verifyExpect;
       verifyNote = `doğrulama=${val} (beklenen ${c.verifyExpect})`;
     }
-    await client.query('ROLLBACK');
     const expectedList = Array.isArray(c.expect) ? c.expect : [c.expect];
     const pass = expectedList.includes(actual) && verifyOk;
     results.push({
@@ -193,6 +199,9 @@ async function runDbCase(c) {
       constraint, pass,
     });
   } finally {
+    if (inTx) {
+      try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+    }
     client.release();
   }
 }
@@ -273,6 +282,12 @@ const apiCases = [
     auth: 'student', expectStatus: 403 },
   { id: 'API-36', type: 'RBAC', title: 'GET /api/explore/role-skills — öğrenci rolüne kapalı (403)', method: 'GET', path: '/api/explore/role-skills',
     auth: 'student', expectStatus: 403 },
+  { id: 'API-37', type: 'Auth', title: 'POST /api/auth/login — metin dışı role nesnesi reddi (400)', method: 'POST', path: '/api/auth/login',
+    auth: 'none', body: { identifier: 'ogrenci01', password: 'Ogrenci123!', role: { toString: 1 } }, expectStatus: 400 },
+  { id: 'API-38', type: 'Auth', title: 'GET /api/companies — alg:none sahte JWT reddi (401)', method: 'GET', path: '/api/companies',
+    auth: 'alg_none', expectStatus: 401 },
+  { id: 'API-39', type: 'Auth', title: 'GET /api/companies — süresi dolmuş JWT reddi (401)', method: 'GET', path: '/api/companies',
+    auth: 'expired', expectStatus: 401 },
 ];
 
 function request(port, method, path, body, rawBody, token = null) {
@@ -328,6 +343,8 @@ async function runApiCases(port) {
   const refs = await resolveRefs();
   const adminToken = await loginToken(port, 'admin01@example.com', 'Admin123!');
   const studentToken = await loginToken(port, 'ogrenci01@example.com', 'Ogrenci123!');
+  const algNoneToken = `${Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: 8, role: 'admin', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.invalidsig`;
+  const expiredToken = signToken({ sub: 8, role: 'admin', username: 'admin01', email: 'admin01@example.com' }, -10);
   const sub = (v) => (typeof v === 'string' && refs[v] !== undefined ? refs[v] : v);
   for (const c of apiCases) {
     const path = c.path.replace(/@\w+/, (m) => refs[m]);
@@ -335,6 +352,8 @@ async function runApiCases(port) {
     let token = adminToken;
     if (c.auth === 'none') token = null;
     else if (c.auth === 'invalid') token = 'gecersiz.jwt.token';
+    else if (c.auth === 'alg_none') token = algNoneToken;
+    else if (c.auth === 'expired') token = expiredToken;
     else if (c.auth === 'student') token = studentToken;
     const res = await request(port, c.method, path, body, c.rawBody, token);
     const message = res.json?.error ?? '';

@@ -137,6 +137,9 @@ export function parseIsoDate(value, fieldName) {
 export function parseOptionalWebsite(value) {
   const text = parseOptionalText(value, 'website', 255);
   if (text === null) return null;
+  if (/\s/.test(text)) {
+    throw new HttpError(400, 'website alanı boşluk karakteri içeremez.');
+  }
   let parsed;
   try {
     parsed = new URL(text);
@@ -169,6 +172,7 @@ const DOMAIN_CONSTRAINT_MESSAGES = {
   chk_internships_student_role: 'Staj kaydı yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
   chk_internships_sector_match: 'Seçilen pozisyon, firmanın bağlı olduğu sektöre ait olmalıdır.',
   chk_student_skills_student_role: 'Yetkinlik profili yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
+  chk_users_grade_role: 'Sınıf seviyesi (grade_level) yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
   chk_users_student_number_role: 'Öğrenci numarası yalnızca öğrenci (student) rolündeki kullanıcılara atanabilir.',
 };
 

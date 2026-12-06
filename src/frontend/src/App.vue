@@ -12,7 +12,7 @@ const route = useRoute();
 const router = useRouter();
 const dbStatus = ref('checking'); // checking | ok | error
 
-const showShell = computed(() => isAuthenticated.value && !route.meta?.public);
+const showShell = computed(() => authState.initialized && isAuthenticated.value && !route.meta?.public);
 const isStudent = computed(() => currentRole.value === 'student');
 const isAdmin = computed(() => currentRole.value === 'admin');
 const isStaff = computed(() => currentRole.value === 'advisor' || currentRole.value === 'admin');

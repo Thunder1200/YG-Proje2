@@ -18,9 +18,12 @@ const router = Router();
 router.use(requireAuth);
 
 // Arayüz seçim kutuları (öğrenci, sektör, pozisyon)
+// Öğrenci rolü yatay veri izolasyonu gereği yalnızca kendi kaydını görür.
 router.get('/options', async (req, res, next) => {
   try {
-    const options = await getReportOptions();
+    const options = await getReportOptions(
+      req.user.role === 'student' ? { studentId: req.user.id } : {}
+    );
     res.json({ data: options });
   } catch (err) {
     next(err);

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
 import { SENIORITY, label, debounce, sectorCover } from '../lib.js';
@@ -12,6 +12,7 @@ const items = ref([]);
 const sectors = ref([]);
 const loading = ref(true);
 const saving = ref(false);
+const deletingId = ref(null);
 let loadSeq = 0;
 
 const filters = reactive({ q: '', sector_id: '', seniority_target: '' });
@@ -34,6 +35,7 @@ async function load() {
   }
 }
 const debouncedLoad = debounce(load, 200);
+onBeforeUnmount(() => debouncedLoad.cancel());
 
 watch(
   () => props.mode,
@@ -110,7 +112,9 @@ async function save() {
 }
 
 async function remove(r) {
+  if (deletingId.value !== null) return;
   if (!confirm(`"${r.title}" pozisyonu silinsin mi?`)) return;
+  deletingId.value = r.id;
   try {
     await api.del(`/api/roles/${r.id}`);
     if (form.id === r.id) reset();
@@ -118,6 +122,8 @@ async function remove(r) {
     await load();
   } catch (e) {
     notifyError(e);
+  } finally {
+    deletingId.value = null;
   }
 }
 </script>
@@ -226,7 +232,9 @@ async function remove(r) {
               <td class="actions">
                 <div v-if="manage" class="action-group">
                   <button class="secondary btn-sm" @click="edit(r)">Düzenle</button>
-                  <button class="danger btn-sm" @click="remove(r)">Sil</button>
+                  <button class="danger btn-sm" :disabled="deletingId === r.id" @click="remove(r)">
+                    {{ deletingId === r.id ? 'Siliniyor...' : 'Sil' }}
+                  </button>
                 </div>
                 <router-link
                   v-else

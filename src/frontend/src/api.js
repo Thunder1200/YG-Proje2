@@ -29,7 +29,13 @@ async function request(method, url, body) {
     err.status = res.status;
     err.data = data;
 
-    if (res.status === 401 && !url.startsWith('/api/auth/login') && unauthorizedHandler) {
+    if (
+      res.status === 401 &&
+      !url.startsWith('/api/auth/login') &&
+      !url.startsWith('/api/auth/me') &&
+      unauthorizedHandler
+    ) {
+      err.handledAuth = true;
       unauthorizedHandler(err);
     }
     throw err;

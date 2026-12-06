@@ -251,6 +251,9 @@ router.put('/:id', async (req, res, next) => {
     }
 
     const updated = await updateInternship(id, payload);
+    if (!updated) {
+      throw new HttpError(404, 'Staj kaydı bulunamadı.');
+    }
     res.json({ data: updated });
   } catch (err) {
     next(err);
@@ -268,6 +271,9 @@ router.delete('/:id', async (req, res, next) => {
       throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını silebilir.');
     }
     const deleted = await deleteInternship(id);
+    if (!deleted) {
+      throw new HttpError(404, 'Staj kaydı bulunamadı.');
+    }
     res.json({ message: 'Staj kaydı silindi.', data: deleted });
   } catch (err) {
     next(err);

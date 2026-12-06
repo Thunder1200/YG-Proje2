@@ -20,7 +20,7 @@ const ROLES = [
   },
   {
     key: 'advisor',
-    label: 'Danışman',
+    label: 'Koordinatör',
     desc: 'Raporlar, öğrenci takibi ve ekleme',
     placeholder: 'danisman01@example.com',
     idLabel: 'E-posta veya Kullanıcı Adı',
@@ -73,7 +73,7 @@ function fillDemo(roleMeta) {
 async function submit() {
   errorMsg.value = '';
   const identifier = form.identifier.trim();
-  const password = form.password;
+  const password = form.password.trim();
 
   if (!identifier || !password) {
     errorMsg.value = 'Lütfen kullanıcı bilgisi ve şifre alanlarını doldurun.';

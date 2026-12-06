@@ -62,6 +62,59 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- Firma veya pozisyonun sektörü güncellendiğinde mevcut staj kayıtlarında
+-- firma-pozisyon sektör uyumsuzluğu oluşmasını engeller.
+CREATE OR REPLACE FUNCTION check_company_sector_update()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM internships i
+        JOIN career_roles r ON r.id = i.role_id
+        WHERE i.company_id = NEW.id
+          AND r.sector_id <> NEW.sector_id
+    ) THEN
+        RAISE EXCEPTION 'Bu firmaya bağlı staj kayıtlarının pozisyon sektörü ile yeni firma sektörü uyuşmuyor.'
+            USING ERRCODE = '23514', CONSTRAINT = 'chk_internships_sector_match';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION check_role_sector_update()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM internships i
+        JOIN companies c ON c.id = i.company_id
+        WHERE i.role_id = NEW.id
+          AND c.sector_id <> NEW.sector_id
+    ) THEN
+        RAISE EXCEPTION 'Bu pozisyona bağlı staj kayıtlarının firma sektörü ile yeni pozisyon sektörü uyuşmuyor.'
+            USING ERRCODE = '23514', CONSTRAINT = 'chk_internships_sector_match';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION check_user_role_update()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF OLD.role = 'student' AND NEW.role <> 'student' THEN
+        IF EXISTS (SELECT 1 FROM internships WHERE student_id = NEW.id) THEN
+            RAISE EXCEPTION 'Staj kaydı bulunan bir öğrencinin rolü değiştirilemez.'
+                USING ERRCODE = '23514', CONSTRAINT = 'chk_internships_student_role';
+        END IF;
+        IF EXISTS (SELECT 1 FROM student_skills WHERE user_id = NEW.id) THEN
+            RAISE EXCEPTION 'Yetkinlik profili bulunan bir öğrencinin rolü değiştirilemez.'
+                USING ERRCODE = '23514', CONSTRAINT = 'chk_student_skills_student_role';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
 -- ----------------------------------------------------------------------------
 -- 1. users: Sistem kullanıcıları (öğrenci, danışman, yönetici)
 -- ----------------------------------------------------------------------------
@@ -92,6 +145,12 @@ FOR EACH ROW
 WHEN (OLD IS DISTINCT FROM NEW)
 EXECUTE FUNCTION set_updated_at();
 
+CREATE TRIGGER trg_users_check_role_update
+BEFORE UPDATE OF role ON users
+FOR EACH ROW
+WHEN (OLD.role IS DISTINCT FROM NEW.role)
+EXECUTE FUNCTION check_user_role_update();
+
 -- ----------------------------------------------------------------------------
 -- 2. sectors: Sektör / teknoloji alanları
 -- ----------------------------------------------------------------------------
@@ -118,6 +177,12 @@ CREATE TABLE companies (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TRIGGER trg_companies_check_sector_update
+BEFORE UPDATE OF sector_id ON companies
+FOR EACH ROW
+WHEN (OLD.sector_id IS DISTINCT FROM NEW.sector_id)
+EXECUTE FUNCTION check_company_sector_update();
+
 -- ----------------------------------------------------------------------------
 -- 4. career_roles: Sektörlere bağlı pozisyon / rol tanımları
 -- ----------------------------------------------------------------------------
@@ -132,6 +197,12 @@ CREATE TABLE career_roles (
     created_at          TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_career_roles_sector_title UNIQUE (sector_id, title)
 );
+
+CREATE TRIGGER trg_career_roles_check_sector_update
+BEFORE UPDATE OF sector_id ON career_roles
+FOR EACH ROW
+WHEN (OLD.sector_id IS DISTINCT FROM NEW.sector_id)
+EXECUTE FUNCTION check_role_sector_update();
 
 -- ----------------------------------------------------------------------------
 -- 5. skills: Yetkinlikler, araçlar, diller ve metodolojiler
