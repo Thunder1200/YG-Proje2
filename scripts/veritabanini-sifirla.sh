@@ -15,10 +15,15 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 cd "$ROOT"
-while IFS='=' read -r key value; do
+while IFS='=' read -r key value || [[ -n "$key" ]]; do
   key="${key//$'\r'/}"
   value="${value//$'\r'/}"
+  key="${key#"${key%%[![:space:]]*}"}"
+  key="${key%"${key##*[![:space:]]}"}"
   [[ -z "$key" || "$key" == \#* ]] && continue
+  if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
+    value="${value:1:${#value}-2}"
+  fi
   export "$key=$value"
 done <"$ENV_FILE"
 

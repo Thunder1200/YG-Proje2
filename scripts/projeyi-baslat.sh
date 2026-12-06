@@ -68,7 +68,7 @@ echo "[1/3] Backend sunucusu açılıyor (http://localhost:${API_PORT})..."
 BACKEND_PID=$!
 
 echo "[2/3] Frontend sunucusu açılıyor (http://localhost:5173)..."
-(cd "$ROOT/src/frontend" && exec nohup npm run dev </dev/null >"$FRONTEND_LOG" 2>&1) &
+(cd "$ROOT/src/frontend" && VITE_API_TARGET="http://localhost:${API_PORT}" exec nohup npm run dev </dev/null >"$FRONTEND_LOG" 2>&1) &
 FRONTEND_PID=$!
 
 printf "%s\n%s\n" "$BACKEND_PID" "$FRONTEND_PID" >"$PID_FILE"

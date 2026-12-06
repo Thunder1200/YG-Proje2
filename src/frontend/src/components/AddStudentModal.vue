@@ -77,7 +77,7 @@ function validate() {
   const email = form.email.trim();
   const studentNumber = form.student_number.trim();
   const username = form.username.trim();
-  const password = form.password;
+  const password = form.password.trim();
 
   if (!fullName) {
     errors.full_name = 'Ad soyad alanı zorunludur.';
@@ -101,7 +101,7 @@ function validate() {
     errors.username = 'Kullanıcı adı yalnızca harf, rakam ve . _ - içerebilir.';
   }
 
-  if (!password || !password.trim()) {
+  if (!password) {
     errors.password = 'Şifre alanı zorunludur.';
   } else if (password.length < 6) {
     errors.password = 'Şifre en az 6 karakter olmalıdır.';
@@ -149,7 +149,7 @@ async function submit() {
       email: form.email.trim(),
       student_number: form.student_number.trim(),
       username: form.username.trim() || null,
-      password: form.password,
+      password: form.password.trim(),
       department: form.department.trim() || null,
       grade_level: form.grade_level ? Number(form.grade_level) : null,
     };

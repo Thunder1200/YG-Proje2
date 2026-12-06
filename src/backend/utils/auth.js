@@ -1,18 +1,32 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 
+const scryptAsync = promisify(crypto.scrypt);
 const SCRYPT_KEYLEN = 64;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
 const DEFAULT_TOKEN_TTL_SECONDS = 8 * 60 * 60; // 8 saat
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
-  if (secret && secret.trim().length >= 16) {
-    return secret.trim();
-  }
+  const trimmed = typeof secret === 'string' ? secret.trim() : '';
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('Üretim ortamında en az 16 karakterlik JWT_SECRET tanımlanmalıdır.');
+    if (trimmed.length < 32) {
+      throw new Error('Üretim ortamında en az 32 karakterlik JWT_SECRET tanımlanmalıdır.');
+    }
+    return trimmed;
+  }
+  if (trimmed.length >= 16) {
+    return trimmed;
   }
   return 'yg-proje2-dev-jwt-secret-key-change-in-prod';
+}
+
+/**
+ * Sunucu açılışında üretim yapılandırmasını (JWT_SECRET) hızlıca doğrular.
+ */
+export function assertAuthConfig() {
+  getJwtSecret();
 }
 
 function base64UrlEncode(input) {
@@ -21,13 +35,16 @@ function base64UrlEncode(input) {
 }
 
 function base64UrlDecode(str) {
-  const normalized = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  if (typeof str !== 'string' || !str || !BASE64URL_PATTERN.test(str) || str.length % 4 === 1) {
+    return null;
+  }
+  const normalized = str.replace(/-/g, '+').replace(/_/g, '/');
   const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
   return Buffer.from(normalized + pad, 'base64');
 }
 
 /**
- * Parolayı rastgele 16 bayt tuz (salt) ile scrypt kullanarak özetler.
+ * Parolayı rastgele 16 bayt tuz (salt) ile scrypt kullanarak özetler (senkron).
  * Biçim: scrypt$<hexSalt>$<hexDerivedKey>
  */
 export function hashPassword(plainPassword, fixedSaltHex = null) {
@@ -37,24 +54,50 @@ export function hashPassword(plainPassword, fixedSaltHex = null) {
 }
 
 /**
- * Düz metin parolayı saklanan scrypt özetiyle zamanlama saldırısına dayanıklı doğrular.
+ * Parolayı event-loop'u bloklamadan asenkron scrypt ile özetler.
+ */
+export async function hashPasswordAsync(plainPassword, fixedSaltHex = null) {
+  const salt = fixedSaltHex || crypto.randomBytes(16).toString('hex');
+  const derived = await scryptAsync(String(plainPassword), salt, SCRYPT_KEYLEN, SCRYPT_PARAMS);
+  return `scrypt$${salt}$${derived.toString('hex')}`;
+}
+
+// Kullanıcı bulunamadığında yanıt süresini eşitlemek için sabit sahte özet.
+export const DUMMY_PASSWORD_HASH = hashPassword('dummy-timing-equalization-value', '00112233445566778899aabbccddeeff');
+
+function parseStoredScrypt(storedHash) {
+  if (typeof storedHash !== 'string') return null;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return null;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return null;
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (expectedBuf.length !== SCRYPT_KEYLEN) return null;
+  return { salt, expectedBuf };
+}
+
+/**
+ * Düz metin parolayı saklanan scrypt özetiyle zamanlama saldırısına dayanıklı doğrular (senkron).
  */
 export function verifyPassword(plainPassword, storedHash) {
-  if (typeof plainPassword !== 'string' || typeof storedHash !== 'string') {
-    return false;
-  }
-  const parts = storedHash.split('$');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') {
-    return false;
-  }
-  const [, salt, expectedHex] = parts;
-  if (!salt || !expectedHex) return false;
+  if (typeof plainPassword !== 'string') return false;
+  const parsed = parseStoredScrypt(storedHash);
+  if (!parsed) return false;
 
-  const expectedBuf = Buffer.from(expectedHex, 'hex');
-  if (expectedBuf.length !== SCRYPT_KEYLEN) return false;
+  const actualBuf = crypto.scryptSync(plainPassword, parsed.salt, SCRYPT_KEYLEN, SCRYPT_PARAMS);
+  return crypto.timingSafeEqual(actualBuf, parsed.expectedBuf);
+}
 
-  const actualBuf = crypto.scryptSync(plainPassword, salt, SCRYPT_KEYLEN, SCRYPT_PARAMS);
-  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+/**
+ * Düz metin parolayı event-loop'u bloklamadan asenkron scrypt ile doğrular.
+ */
+export async function verifyPasswordAsync(plainPassword, storedHash) {
+  if (typeof plainPassword !== 'string') return false;
+  const parsed = parseStoredScrypt(storedHash);
+  if (!parsed) return false;
+
+  const actualBuf = await scryptAsync(plainPassword, parsed.salt, SCRYPT_KEYLEN, SCRYPT_PARAMS);
+  return crypto.timingSafeEqual(actualBuf, parsed.expectedBuf);
 }
 
 /**
@@ -92,22 +135,28 @@ export function verifyToken(token) {
   const [encodedHeader, encodedBody, encodedSig] = parts;
   if (!encodedHeader || !encodedBody || !encodedSig) return null;
 
+  const secret = getJwtSecret();
+
   try {
-    const header = JSON.parse(base64UrlDecode(encodedHeader).toString('utf8'));
+    const headerBuf = base64UrlDecode(encodedHeader);
+    const bodyBuf = base64UrlDecode(encodedBody);
+    const actualSig = base64UrlDecode(encodedSig);
+    if (!headerBuf || !bodyBuf || !actualSig) return null;
+
+    const header = JSON.parse(headerBuf.toString('utf8'));
     if (header.alg !== 'HS256' || header.typ !== 'JWT') return null;
 
     const signingInput = `${encodedHeader}.${encodedBody}`;
     const expectedSig = crypto
-      .createHmac('sha256', getJwtSecret())
+      .createHmac('sha256', secret)
       .update(signingInput)
       .digest();
-    const actualSig = base64UrlDecode(encodedSig);
 
     if (actualSig.length !== expectedSig.length || !crypto.timingSafeEqual(actualSig, expectedSig)) {
       return null;
     }
 
-    const payload = JSON.parse(base64UrlDecode(encodedBody).toString('utf8'));
+    const payload = JSON.parse(bodyBuf.toString('utf8'));
     const now = Math.floor(Date.now() / 1000);
     if (typeof payload.exp !== 'number' || payload.exp <= now) {
       return null;

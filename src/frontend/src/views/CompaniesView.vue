@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
 import {
@@ -16,6 +16,7 @@ const items = ref([]);
 const sectors = ref([]);
 const loading = ref(true);
 const saving = ref(false);
+const deletingId = ref(null);
 let loadSeq = 0;
 
 const filters = reactive({ q: '', sector_id: '', city: '', company_size: '' });
@@ -40,6 +41,7 @@ async function load() {
   }
 }
 const debouncedLoad = debounce(load, 200);
+onBeforeUnmount(() => debouncedLoad.cancel());
 
 onMounted(async () => {
   try {
@@ -115,7 +117,9 @@ async function save() {
 }
 
 async function remove(c) {
+  if (deletingId.value !== null) return;
   if (!confirm(`"${c.name}" firması silinsin mi?`)) return;
+  deletingId.value = c.id;
   try {
     await api.del(`/api/companies/${c.id}`);
     if (form.id === c.id) reset();
@@ -123,6 +127,8 @@ async function remove(c) {
     await load();
   } catch (e) {
     notifyError(e);
+  } finally {
+    deletingId.value = null;
   }
 }
 </script>
@@ -246,7 +252,9 @@ async function remove(c) {
               <td class="actions">
                 <div class="action-group">
                   <button class="secondary btn-sm" @click="edit(c)">Düzenle</button>
-                  <button class="danger btn-sm" @click="remove(c)">Sil</button>
+                  <button class="danger btn-sm" :disabled="deletingId === c.id" @click="remove(c)">
+                    {{ deletingId === c.id ? 'Siliniyor...' : 'Sil' }}
+                  </button>
                 </div>
               </td>
             </tr>

@@ -12,13 +12,16 @@ if not exist "src\backend\.env" (
 for /f "usebackq eol=# tokens=1,* delims==" %%A in ("src\backend\.env") do (
     if not "%%A"=="" set "%%A=%%B"
 )
+if "%PGHOST%"=="" set "PGHOST=localhost"
+if "%PGPORT%"=="" set "PGPORT=5432"
+if "%PGUSER%"=="" set "PGUSER=postgres"
 
 set "PSQL="
 where psql >nul 2>&1
 if not errorlevel 1 set "PSQL=psql"
 
 if "%PSQL%"=="" (
-    for %%V in (19 18 17 16 15 14) do (
+    for %%V in (19 18 17 16 15 14 13) do (
         if "%PSQL%"=="" if exist "C:\Program Files\PostgreSQL\%%V\bin\psql.exe" (
             set "PSQL=C:\Program Files\PostgreSQL\%%V\bin\psql.exe"
         )
@@ -26,7 +29,7 @@ if "%PSQL%"=="" (
 )
 
 if "%PSQL%"=="" (
-    echo [HATA] psql.exe bulunamadi! PostgreSQL 14-19 kurulu ve PATH'te veya varsayilan klasorde olmalidir.
+    echo [HATA] psql.exe bulunamadi! PostgreSQL 13-19 kurulu ve PATH'te veya varsayilan klasorde olmalidir.
     pause
     exit /b 1
 )

@@ -18,8 +18,8 @@ export async function findUserForLogin(identifier) {
            created_at
     FROM users
     WHERE LOWER(btrim(email)) = LOWER($1)
-       OR LOWER(btrim(COALESCE(username, ''))) = LOWER($1)
-       OR LOWER(btrim(COALESCE(student_number, ''))) = LOWER($1)
+       OR (username IS NOT NULL AND LOWER(btrim(username)) = LOWER($1))
+       OR (student_number IS NOT NULL AND LOWER(btrim(student_number)) = LOWER($1))
     LIMIT 1
   `;
 
@@ -44,8 +44,8 @@ export async function findIdentifierConflicts({ email, student_number, username 
         SELECT 1
         FROM users u
         WHERE LOWER(btrim(u.email)) = LOWER(v.val)
-           OR LOWER(btrim(COALESCE(u.username, ''))) = LOWER(v.val)
-           OR LOWER(btrim(COALESCE(u.student_number, ''))) = LOWER(v.val)
+           OR (u.username IS NOT NULL AND LOWER(btrim(u.username)) = LOWER(v.val))
+           OR (u.student_number IS NOT NULL AND LOWER(btrim(u.student_number)) = LOWER(v.val))
       )
   `;
 

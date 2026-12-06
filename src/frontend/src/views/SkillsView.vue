@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { notify, notifyError } from '../toast.js';
 import { CATEGORIES, label, debounce } from '../lib.js';
@@ -8,6 +8,7 @@ const formCard = ref(null);
 const items = ref([]);
 const loading = ref(true);
 const saving = ref(false);
+const deletingId = ref(null);
 let loadSeq = 0;
 
 const filters = reactive({ q: '', category: '' });
@@ -30,6 +31,7 @@ async function load() {
   }
 }
 const debouncedLoad = debounce(load, 200);
+onBeforeUnmount(() => debouncedLoad.cancel());
 onMounted(load);
 
 function clearErrors() {
@@ -88,7 +90,9 @@ async function save() {
 }
 
 async function remove(s) {
+  if (deletingId.value !== null) return;
   if (!confirm(`"${s.name}" yetkinliği silinsin mi?`)) return;
+  deletingId.value = s.id;
   try {
     await api.del(`/api/skills/${s.id}`);
     if (form.id === s.id) reset();
@@ -96,6 +100,8 @@ async function remove(s) {
     await load();
   } catch (e) {
     notifyError(e);
+  } finally {
+    deletingId.value = null;
   }
 }
 </script>
@@ -174,7 +180,9 @@ async function remove(s) {
               <td class="actions">
                 <div class="action-group">
                   <button class="secondary btn-sm" @click="edit(s)">Düzenle</button>
-                  <button class="danger btn-sm" @click="remove(s)">Sil</button>
+                  <button class="danger btn-sm" :disabled="deletingId === s.id" @click="remove(s)">
+                    {{ deletingId === s.id ? 'Siliniyor...' : 'Sil' }}
+                  </button>
                 </div>
               </td>
             </tr>

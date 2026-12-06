@@ -2,9 +2,58 @@ import { Router } from 'express';
 import { findUserForLogin, findSafeUserById } from '../repositories/userRepository.js';
 import { HttpError, requireText } from '../middleware/errorHandler.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
-import { normalizeRole, signToken, verifyPassword } from '../utils/auth.js';
+import {
+  DUMMY_PASSWORD_HASH,
+  normalizeRole,
+  signToken,
+  verifyPasswordAsync,
+} from '../utils/auth.js';
 
 const router = Router();
+
+// Basit bellek içi kaba kuvvet (brute-force) koruması: 15 dakikada IP başına en fazla 25 başarısız deneme.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 25;
+const failedLoginBuckets = new Map();
+
+function pruneBuckets(now) {
+  if (failedLoginBuckets.size < 200) return;
+  for (const [key, entry] of failedLoginBuckets.entries()) {
+    if (entry.resetAt <= now) failedLoginBuckets.delete(key);
+  }
+}
+
+function getClientKey(req) {
+  return String(req.ip || req.socket?.remoteAddress || 'unknown');
+}
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const entry = failedLoginBuckets.get(key);
+  if (!entry) return;
+  if (entry.resetAt <= now) {
+    failedLoginBuckets.delete(key);
+    return;
+  }
+  if (entry.count >= LOGIN_MAX_FAILURES) {
+    throw new HttpError(429, 'Çok fazla başarısız giriş denemesi. Lütfen bir süre sonra tekrar deneyin.');
+  }
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  pruneBuckets(now);
+  const entry = failedLoginBuckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    failedLoginBuckets.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginFailures(key) {
+  failedLoginBuckets.delete(key);
+}
 
 /**
  * POST /api/auth/login
@@ -14,6 +63,9 @@ const router = Router();
  */
 router.post('/login', async (req, res, next) => {
   try {
+    const clientKey = getClientKey(req);
+    checkLoginRateLimit(clientKey);
+
     const body = req.body || {};
     const rawIdentifier =
       body.identifier ?? body.email ?? body.username ?? body.student_number;
@@ -27,21 +79,36 @@ router.post('/login', async (req, res, next) => {
     const password = requireText(rawPassword, 'password', 128);
 
     let expectedRole = null;
-    if (body.role !== undefined && body.role !== null && String(body.role).trim() !== '') {
-      expectedRole = normalizeRole(body.role);
-      if (!expectedRole) {
+    if (body.role !== undefined && body.role !== null) {
+      if (typeof body.role !== 'string') {
         throw new HttpError(400, 'Geçersiz rol değeri. İzin verilenler: student, advisor, admin.');
+      }
+      if (body.role.trim() !== '') {
+        expectedRole = normalizeRole(body.role);
+        if (!expectedRole) {
+          throw new HttpError(400, 'Geçersiz rol değeri. İzin verilenler: student, advisor, admin.');
+        }
       }
     }
 
     const userRecord = await findUserForLogin(identifier);
-    if (!userRecord || !verifyPassword(password, userRecord.password_hash)) {
+    // Zamanlama saldırısıyla hesap tespitini önlemek için kullanıcı olmasa da scrypt çalıştırılır.
+    const passwordOk = await verifyPasswordAsync(
+      password,
+      userRecord ? userRecord.password_hash : DUMMY_PASSWORD_HASH
+    );
+
+    if (!userRecord || !passwordOk) {
+      recordLoginFailure(clientKey);
       throw new HttpError(401, 'E-posta/kullanıcı adı veya şifre hatalı.');
     }
 
     if (expectedRole && userRecord.role !== expectedRole) {
+      recordLoginFailure(clientKey);
       throw new HttpError(403, 'Bu hesap seçilen rol ile giriş yapma yetkisine sahip değildir.');
     }
+
+    clearLoginFailures(clientKey);
 
     const safeUser = {
       id: Number(userRecord.id),

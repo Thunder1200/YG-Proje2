@@ -1,5 +1,6 @@
 import { reactive, computed } from 'vue';
 import { api } from './api.js';
+import { resetStudentModalState } from './studentModal.js';
 
 const TOKEN_KEY = 'yg_auth_token';
 const USER_KEY = 'yg_auth_user';
@@ -53,6 +54,7 @@ export function clearSession() {
   authState.token = '';
   authState.user = null;
   authState.initialized = true;
+  resetStudentModalState();
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   localStorage.removeItem('studentId');
@@ -90,8 +92,7 @@ export async function initAuth() {
         clearSession();
         return null;
       }
-      // Ağ / sunucu geçici olarak kapalıysa mevcut kullanıcıyı koru, ama token'ı silme
-      authState.initialized = true;
+      // Ağ / sunucu geçici olarak kapalıysa mevcut kullanıcıyı koru, ama doğrulamayı kalıcı kilitleme
       return authState.user;
     } finally {
       initPromise = null;

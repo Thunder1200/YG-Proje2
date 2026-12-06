@@ -15,4 +15,7 @@ export function clearToast() {
   toastState.message = '';
 }
 
-export const notifyError = (e) => notify(e?.message || String(e), 'error');
+export const notifyError = (e) => {
+  if (e?.handledAuth) return;
+  notify(e?.message || String(e), 'error');
+};

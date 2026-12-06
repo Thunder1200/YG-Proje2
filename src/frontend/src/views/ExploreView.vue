@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { notifyError } from '../toast.js';
 import {
@@ -60,17 +60,15 @@ const filteredCompanies = computed(() => {
   return meta.companies.filter((c) => Number(c.sector_id) === Number(internshipFilters.sector_id));
 });
 
-watch(
-  () => internshipFilters.sector_id,
-  () => {
-    if (
-      internshipFilters.company_id &&
-      !filteredCompanies.value.some((c) => Number(c.id) === Number(internshipFilters.company_id))
-    ) {
-      internshipFilters.company_id = '';
-    }
+function onInternshipSectorChange() {
+  if (
+    internshipFilters.company_id &&
+    !filteredCompanies.value.some((c) => Number(c.id) === Number(internshipFilters.company_id))
+  ) {
+    internshipFilters.company_id = '';
   }
-);
+  loadInternshipSkills();
+}
 
 async function loadRoleSkills() {
   const seq = ++requestSeq;
@@ -146,6 +144,8 @@ onMounted(async () => {
   }
   loadRoleSkills();
 });
+
+onBeforeUnmount(cancelAllDebounces);
 </script>
 
 <template>
@@ -381,7 +381,7 @@ onMounted(async () => {
     <div class="filter-bar">
       <label>Ara <input v-model="internshipFilters.q" @input="debouncedLoadInternshipSkills" placeholder="Firma, öğrenci, yetkinlik..." /></label>
       <label>Sektör
-        <select v-model="internshipFilters.sector_id" @change="loadInternshipSkills">
+        <select v-model="internshipFilters.sector_id" @change="onInternshipSectorChange">
           <option value="">Tümü</option>
           <option v-for="s in meta.sectors" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>

@@ -238,6 +238,43 @@ try {
     });
   }
 
+  // --- G. Yeni öğrenci ekleme uç noktası (POST /api/students) SQL enjeksiyon direnci ---
+  for (let i = 0; i < PAYLOADS.length; i++) {
+    const p = PAYLOADS[i];
+    const email = `sqli-student-${i}@example.com`;
+    const body = {
+      full_name: p.value,
+      email,
+      student_number: `SQLI-2026-${i}`,
+      password: 'TestSifre123!',
+      department: p.value,
+      grade_level: 2,
+    };
+    let createdId = null;
+    try {
+      const res = await record({
+        id: nextId(), title: `POST /api/students — ${p.name}`, input: JSON.stringify(body),
+        run: () => request(port, 'POST', '/api/students', body),
+        check: (res, b, a, t) => {
+          if (res.status >= 500) return { pass: false, note: `Sunucu hatası ${res.status}` };
+          const grew = a.users - b.users;
+          const others = TABLES.filter((x) => x !== 'users').every((x) => a[x] === b[x]);
+          const literal = res.status === 201 && res.json?.data?.full_name === p.value && res.json?.data?.password_hash === undefined;
+          return grew === 1 && others && literal && t < 4000
+            ? { pass: true, note: 'Değer düz metin saklandı, başka tablo etkilenmedi' }
+            : { pass: false, note: `status=${res.status} grew=${grew} others=${others} literal=${literal}` };
+        },
+      });
+      createdId = res.json?.data?.id ?? null;
+    } finally {
+      if (createdId) {
+        await pool.query('DELETE FROM users WHERE id = $1', [createdId]);
+      } else {
+        await pool.query('DELETE FROM users WHERE email = $1', [email]);
+      }
+    }
+  }
+
   // Son kontrol: kullanıcılar tablosu ve parola özetleri bozulmadı.
   const chk = await pool.query(`SELECT count(*)::int AS n FROM users WHERE password_hash LIKE 'scrypt$%'`);
   results.push({

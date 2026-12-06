@@ -379,18 +379,39 @@ try {
     const wrongRole = await req('POST', '/api/auth/login', { identifier: 'ogrenci01', password: 'Ogrenci123!', role: 'coordinator' }, null);
     assert.equal(wrongRole.status, 403);
 
-    // 4. Öğrenci RBAC kısıtları (kendi kaydına 200, başkasının kaydına ve yönetim/rapor uçlarına 403)
+    // 4. Öğrenci RBAC ve yatay izolasyon (IDOR) kısıtları
+    const studentOptions = await req('GET', '/api/reports/options', undefined, studentLogin.token);
+    assert.equal(studentOptions.status, 200);
+    assert.equal(studentOptions.json.data.students.length, 1);
+    assert.equal(studentOptions.json.data.students[0].id, 1);
+
     const ownGap = await req('GET', '/api/reports/skill-gap?student_id=1&role_id=1', undefined, studentLogin.token);
     assert.equal(ownGap.status, 200);
 
     const otherGap = await req('GET', '/api/reports/skill-gap?student_id=2&role_id=1', undefined, studentLogin.token);
     assert.equal(otherGap.status, 403);
 
-    const ownInternships = await req('GET', '/api/internships?student_id=1', undefined, studentLogin.token);
+    const ownInternships = await req('GET', '/api/internships', undefined, studentLogin.token);
     assert.equal(ownInternships.status, 200);
+    assert.ok(ownInternships.json.data.every((i) => Number(i.student_id) === 1));
 
     const otherInternships = await req('GET', '/api/internships?student_id=2', undefined, studentLogin.token);
     assert.equal(otherInternships.status, 403);
+
+    // Başkasının stajını okuma/güncelleme/silme, başkasının adına staj ekleme ve sahiplik devri (403)
+    const allInternships = await req('GET', '/api/internships');
+    const ownInt = allInternships.json.data.find((i) => Number(i.student_id) === 1);
+    const otherInt = allInternships.json.data.find((i) => Number(i.student_id) !== 1);
+    assert.ok(ownInt && otherInt, 'IDOR testi için öğrenci 1 ve başka öğrenci stajları bekleniyor');
+
+    assert.equal((await req('GET', `/api/internships/${otherInt.id}`, undefined, studentLogin.token)).status, 403);
+    assert.equal((await req('PUT', `/api/internships/${otherInt.id}`, { summary: 'IDOR' }, studentLogin.token)).status, 403);
+    assert.equal((await req('PUT', `/api/internships/${ownInt.id}`, { student_id: 2 }, studentLogin.token)).status, 403);
+    assert.equal((await req('DELETE', `/api/internships/${otherInt.id}`, undefined, studentLogin.token)).status, 403);
+    assert.equal(
+      (await req('POST', '/api/internships', { student_id: 2, company_id: 1, start_date: '2026-07-01', work_mode: 'remote' }, studentLogin.token)).status,
+      403
+    );
 
     const studentWriteComp = await req('POST', '/api/companies', { name: 'Red Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, studentLogin.token);
     assert.equal(studentWriteComp.status, 403);
@@ -398,10 +419,17 @@ try {
     const studentTopSkills = await req('GET', '/api/reports/top-skills', undefined, studentLogin.token);
     assert.equal(studentTopSkills.status, 403);
 
+    const studentGapsReport = await req('GET', '/api/reports/student-gaps', undefined, studentLogin.token);
+    assert.equal(studentGapsReport.status, 403);
+
     const studentExplore = await req('GET', '/api/explore/role-skills', undefined, studentLogin.token);
     assert.equal(studentExplore.status, 403);
 
-    // 5. Koordinatör/Danışman RBAC (rapor ve keşif 200, katalog yazma 403)
+    // 5. Koordinatör/Danışman RBAC (rapor/seçenek/keşif 200, katalog yazma/güncelleme/silme 403)
+    const advisorOptions = await req('GET', '/api/reports/options', undefined, advisorLogin.token);
+    assert.equal(advisorOptions.status, 200);
+    assert.ok(advisorOptions.json.data.students.length >= 10);
+
     const advisorTopSkills = await req('GET', '/api/reports/top-skills?limit=5', undefined, advisorLogin.token);
     assert.equal(advisorTopSkills.status, 200);
 
@@ -411,7 +439,10 @@ try {
     const advisorWriteComp = await req('POST', '/api/companies', { name: 'Danışman Red Firma', sector_id: 1, city: 'Ankara', company_size: 'small' }, advisorLogin.token);
     assert.equal(advisorWriteComp.status, 403);
 
-    return 'student/advisor/admin girişleri, JWT doğrulaması, 401/403 RBAC sınırları doğrulandı';
+    assert.equal((await req('PUT', '/api/companies/1', { city: 'İzmir' }, advisorLogin.token)).status, 403);
+    assert.equal((await req('DELETE', '/api/skills/1', undefined, advisorLogin.token)).status, 403);
+
+    return 'student/advisor/admin girişleri, JWT doğrulaması, 401/403 RBAC ve IDOR sınırları doğrulandı';
   });
 
   // E2E-10: Yeni öğrenci ekleme (POST /api/students, Issue #45)
