@@ -1,7 +1,9 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api.js';
+import { authState, currentRole } from '../auth.js';
+import { fetchUpdatedStudents, studentsRevision } from '../studentModal.js';
 import { notifyError } from '../toast.js';
 import GapResult from '../components/GapResult.vue';
 
@@ -9,7 +11,12 @@ const route = useRoute();
 const students = ref([]);
 const roles = ref([]);
 const sectors = ref([]);
-const studentId = ref(localStorage.getItem('studentId') || '');
+const isStudent = computed(() => currentRole.value === 'student');
+const studentId = ref(
+  currentRole.value === 'student'
+    ? authState.user?.id || ''
+    : localStorage.getItem('studentId') || ''
+);
 const target = ref('role'); // role | sector
 const targetId = ref('');
 const result = ref(null);
@@ -21,7 +28,9 @@ function applyQueryAndAnalyze() {
   const q = route.query;
   let shouldRun = false;
 
-  if (q.student_id && students.value.some((s) => String(s.id) === String(q.student_id))) {
+  if (isStudent.value) {
+    studentId.value = authState.user?.id || '';
+  } else if (q.student_id && students.value.some((s) => String(s.id) === String(q.student_id))) {
     studentId.value = Number(q.student_id);
   }
   if (q.role_id && roles.value.some((r) => String(r.id) === String(q.role_id))) {
@@ -48,7 +57,9 @@ onMounted(async () => {
     students.value = o.students;
     roles.value = o.roles;
     sectors.value = o.sectors;
-    if (studentId.value && !students.value.some((s) => String(s.id) === String(studentId.value))) {
+    if (isStudent.value) {
+      studentId.value = authState.user?.id || '';
+    } else if (studentId.value && !students.value.some((s) => String(s.id) === String(studentId.value))) {
       studentId.value = '';
       localStorage.removeItem('studentId');
     }
@@ -58,15 +69,27 @@ onMounted(async () => {
   }
 });
 
+watch(studentsRevision, async () => {
+  if (isStudent.value) return;
+  try {
+    students.value = await fetchUpdatedStudents();
+  } catch (e) {
+    notifyError(e);
+  }
+});
+
 watch(
   () => route.query,
   () => {
-    if (students.value.length) applyQueryAndAnalyze();
+    if (roles.value.length || sectors.value.length) applyQueryAndAnalyze();
   }
 );
 
 async function analyze() {
   error.value = '';
+  if (isStudent.value && authState.user?.id) {
+    studentId.value = authState.user.id;
+  }
   if (!studentId.value) {
     error.value = 'Lütfen öğrenci seçin.';
     return;
@@ -75,7 +98,9 @@ async function analyze() {
     error.value = target.value === 'role' ? 'Lütfen pozisyon seçin.' : 'Lütfen sektör seçin.';
     return;
   }
-  localStorage.setItem('studentId', String(studentId.value));
+  if (!isStudent.value) {
+    localStorage.setItem('studentId', String(studentId.value));
+  }
 
   const seq = ++requestSeq;
   loading.value = true;
@@ -107,7 +132,14 @@ async function analyze() {
   </div>
   <div class="card">
     <form class="form-grid" @submit.prevent="analyze">
-      <label>Öğrenci
+      <label v-if="isStudent">Öğrenci
+        <input
+          type="text"
+          :value="`${authState.user?.full_name || ''}${authState.user?.department ? ` (${authState.user.department})` : ''}`"
+          disabled
+        />
+      </label>
+      <label v-else>Öğrenci
         <select v-model="studentId">
           <option value="">Seçiniz</option>
           <option v-for="s in students" :key="s.id" :value="s.id">
