@@ -8,6 +8,7 @@ import rolesRouter from './routes/roles.js';
 import internshipsRouter from './routes/internships.js';
 import reportsRouter from './routes/reports.js';
 import exploreRouter from './routes/explore.js';
+import studentsRouter from './routes/students.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -64,6 +65,7 @@ app.use('/api/roles', rolesRouter);
 app.use('/api/internships', internshipsRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/explore', exploreRouter);
+app.use('/api/students', studentsRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
