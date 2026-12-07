@@ -1,6 +1,7 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
+import { studentsRevision } from '../studentModal.js';
 import { notifyError } from '../toast.js';
 import {
   ACQUIRED_VIA,
@@ -135,13 +136,21 @@ function resetFilters(target, loader) {
   loader();
 }
 
-onMounted(async () => {
+async function loadMeta() {
   try {
     const res = await api.get('/api/explore/meta');
     Object.assign(meta, res.data);
   } catch (e) {
     notifyError(e);
   }
+}
+
+watch(studentsRevision, () => {
+  loadMeta();
+});
+
+onMounted(async () => {
+  await loadMeta();
   loadRoleSkills();
 });
 

@@ -33,6 +33,17 @@ const serverError = ref('');
 const saving = ref(false);
 const showPassword = ref(false);
 const firstInput = ref(null);
+const modalCard = ref(null);
+let previousBodyOverflow = '';
+
+function setBodyScrollLocked(locked) {
+  if (locked) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  } else {
+    document.body.style.overflow = previousBodyOverflow;
+  }
+}
 
 function clearErrors() {
   Object.keys(errors).forEach((k) => delete errors[k]);
@@ -54,6 +65,7 @@ function close() {
 watch(
   () => props.open,
   (isOpen) => {
+    setBodyScrollLocked(isOpen);
     if (isOpen) {
       reset();
       requestAnimationFrame(() => firstInput.value?.focus());
@@ -61,14 +73,39 @@ watch(
   }
 );
 
+function getFocusableElements() {
+  if (!modalCard.value) return [];
+  return [...modalCard.value.querySelectorAll(
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )];
+}
+
 function onKeydown(e) {
-  if (props.open && e.key === 'Escape') {
+  if (!props.open) return;
+  if (e.key === 'Escape') {
     close();
+    return;
+  }
+  if (e.key === 'Tab') {
+    const focusables = getFocusableElements();
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !modalCard.value?.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !modalCard.value?.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown);
+  if (props.open) setBodyScrollLocked(false);
+});
 
 function validate() {
   clearErrors();
@@ -112,14 +149,15 @@ function validate() {
 
 function applyServerError(err) {
   const status = err?.status;
+  const field = String(err?.data?.field || '').toLowerCase();
   const constraint = String(err?.data?.constraint || '').toLowerCase();
 
   if (status === 409) {
-    if (constraint.includes('email')) {
+    if (field === 'email' || constraint.includes('email')) {
       errors.email = 'Bu e-posta adresi zaten başka bir kullanıcıya ait.';
-    } else if (constraint.includes('student_number')) {
+    } else if (field === 'student_number' || constraint.includes('student_number')) {
       errors.student_number = 'Bu öğrenci numarası zaten sistemde kayıtlı.';
-    } else if (constraint.includes('username')) {
+    } else if (field === 'username' || constraint.includes('username')) {
       errors.username = 'Bu kullanıcı adı zaten kullanılıyor.';
     }
     serverError.value =
@@ -177,7 +215,7 @@ async function submit() {
     aria-labelledby="add-student-title"
     @click.self="close"
   >
-    <div class="modal-card">
+    <div ref="modalCard" class="modal-card">
       <div class="modal-head">
         <div>
           <h3 id="add-student-title">Yeni Öğrenci Ekle</h3>

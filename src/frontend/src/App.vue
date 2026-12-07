@@ -149,7 +149,6 @@ onMounted(() => {
                     : 'Bağlantı kontrol ediliyor...'
               }}
             </span>
-            <button type="button" class="secondary btn-sm" @click="handleLogout">Çıkış Yap</button>
           </div>
         </header>
         <main>

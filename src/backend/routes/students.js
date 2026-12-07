@@ -30,7 +30,11 @@ const CONFLICTS = {
 
 function sendConflict(res, field) {
   const { constraint, message } = CONFLICTS[field];
-  return res.status(409).json({ error: message, field, constraint });
+  const body = { error: message, field };
+  if (process.env.NODE_ENV !== 'production') {
+    body.constraint = constraint;
+  }
+  return res.status(409).json(body);
 }
 
 function parseGradeLevel(value) {

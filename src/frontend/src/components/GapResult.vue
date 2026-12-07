@@ -76,7 +76,7 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
       <img src="/assets/images/empty-select.jpg" alt="" class="empty-illu" />
       <span class="empty-title">Bu hedef için henüz yetkinlik haritası tanımlanmamış</span>
       <span class="empty-desc">
-        Analiz hesaplanabilmesi için bu pozisyona veya sektöre ait en az bir yetkinlik beklentisi (`role_skills`) tanımlı olmalıdır.
+        Analiz hesaplanabilmesi için bu pozisyona veya sektöre ait en az bir yetkinlik beklentisi tanımlı olmalıdır.
       </span>
     </div>
 
