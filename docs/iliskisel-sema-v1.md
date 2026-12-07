@@ -1,8 +1,9 @@
 # P2-06: İlişkisel Şema, Anahtarlar ve Kısıtlar
 
-**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)
-**İlgili Issue:** #9
-**Sürüm:** v1
+**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
+**İlgili Issue:** #9  
+**Sürüm:** v1 → Final (4. Hafta Senkronize)  
 **Bağlı Dokümanlar:** P2-02 (FR/NFR), P2-03 (Veri Sözlüğü), P2-04 (ER Diyagramı)
 
 ---
@@ -16,9 +17,10 @@ Bu doküman, P2-04'teki kavramsal ER diyagramının mantıksal ilişkisel şemay
 | Tablo | 9 |
 | Birincil anahtar (PK) | 9 (3 bileşik) |
 | Yabancı anahtar (FK) | 11 |
-| `UNIQUE` kısıtı | 5 |
+| `UNIQUE` kısıtı (+ case-insensitive benzersiz indeks) | 7 (+ 7 indeks) |
 | `NOT NULL` alan (PK alanları dahil) | 44 |
-| `CHECK` kısıtı | 14 |
+| `CHECK` kısıtı (sütun + tablo düzeyi) | 25 |
+| Tetikleyici (`TRIGGER`) | 7 |
 
 ## 2. ER Diyagramından Şemaya Dönüşüm
 
@@ -36,7 +38,7 @@ Bu doküman, P2-04'teki kavramsal ER diyagramının mantıksal ilişkisel şemay
 
 <u>Altı çizili</u> alan PK (birden fazlaysa bileşik PK), `→` FK hedefi, `[U]` benzersiz, `[∅]` boş bırakılabilir alandır.
 
-- **users** (<u>id</u>, full_name, email [U], password_hash, role, department [∅], grade_level [∅], created_at, updated_at)
+- **users** (<u>id</u>, full_name, username [U,∅], student_number [U,∅], email [U], password_hash, role, department [∅], grade_level [∅], created_at, updated_at)
 - **sectors** (<u>id</u>, name [U], description [∅], created_at)
 - **companies** (<u>id</u>, name [U], sector_id → sectors, city, company_size, website [∅], created_at)
 - **career_roles** (<u>id</u>, sector_id → sectors, title, description [∅], seniority_target, created_at)
@@ -55,14 +57,18 @@ Bu doküman, P2-04'teki kavramsal ER diyagramının mantıksal ilişkisel şemay
 | Alan | Tür | NULL | Anahtar | Varsayılan | CHECK |
 |---|---|---|---|---|---|
 | `id` | INTEGER | NOT NULL | PK | IDENTITY | – |
-| `full_name` | VARCHAR(120) | NOT NULL | – | – | – |
-| `email` | VARCHAR(160) | NOT NULL | UNIQUE | – | – |
-| `password_hash` | VARCHAR(255) | NOT NULL | – | – | – |
+| `full_name` | VARCHAR(120) | NOT NULL | – | – | `btrim(full_name) <> ''` |
+| `username` | VARCHAR(60) | NULL | UNIQUE | – | `^[a-zA-Z0-9._-]+$` |
+| `student_number` | VARCHAR(30) | NULL | UNIQUE | – | `btrim(student_number) <> ''` |
+| `email` | VARCHAR(160) | NOT NULL | UNIQUE | – | E-posta biçimi (`@` ve alan adı) |
+| `password_hash` | VARCHAR(255) | NOT NULL | – | – | `btrim(password_hash) <> ''` |
 | `role` | VARCHAR(20) | NOT NULL | – | – | `'student', 'advisor', 'admin'` |
 | `department` | VARCHAR(120) | NULL | – | – | – |
 | `grade_level` | SMALLINT | NULL | – | – | 1–4 |
 | `created_at` | TIMESTAMPTZ | NOT NULL | – | `CURRENT_TIMESTAMP` | – |
 | `updated_at` | TIMESTAMPTZ | NOT NULL | – | `CURRENT_TIMESTAMP` | – |
+
+**Tablo kısıtları:** `chk_users_grade_role` (`role = 'student' OR grade_level IS NULL`), `chk_users_student_number_role` (`role = 'student' OR student_number IS NULL`)
 
 ### 4.2 Sektör (`sectors`)
 
@@ -242,10 +248,10 @@ COMMIT;
 
 Başlangıçta yalnızca uygulama katmanında planlanan iş kuralları son sürümde `src/db/schema.sql` içine de işlenerek çift katmanlı (DB + API) bütünlük sağlanmıştır:
 
-1. **Stajda firma–pozisyon sektör uyumu:** `trg_internships_check_domain` tetikleyicisi (`chk_internships_sector_match`) ile denetlenir.
+1. **Stajda firma–pozisyon sektör uyumu:** `trg_internships_check_domain`, `trg_companies_check_sector_update` ve `trg_career_roles_check_sector_update` tetikleyicileri (`chk_internships_sector_match`) ile hem ekleme hem sektör güncellemesinde denetlenir.
 2. **Tamamlanan stajda bitiş tarihi:** `chk_internships_completed_end_date` `CHECK` kısıtı (`status <> 'completed' OR end_date IS NOT NULL`) ile zorunludur.
-3. **Yalnızca öğrenci rolüne atama:** `internships` ve `student_skills` tabloları tetikleyicilerle yalnızca `role = 'student'` kullanıcılara izin verir; `advisor`/`admin` için `grade_level IS NULL` kısıtı (`chk_users_grade_role`) uygulanır.
-4. **Boşluk-only metin, e-posta, URL ve büyük/küçük harf duyarsız tekillik:** Zorunlu metinlerde `btrim(...) <> ''`, `users.email` ve `companies.website` (`https?://`) biçim `CHECK` kısıtları ve `LOWER(btrim(...))` benzersiz indeksleri tanımlıdır.
+3. **Yalnızca öğrenci rolüne atama ve rol düşürme koruması:** `internships` ve `student_skills` tabloları tetikleyicilerle yalnızca `role = 'student'` kullanıcılara izin verir; `trg_users_check_role_update` staj/yetkinlik kaydı bulunan öğrencinin rolünün değiştirilmesini engeller; `advisor`/`admin` için `chk_users_grade_role` ve `chk_users_student_number_role` kısıtları uygulanır.
+4. **Boşluk-only metin, e-posta, URL ve büyük/küçük harf duyarsız tekillik:** Zorunlu metinlerde `btrim(...) <> ''`, `users.email`, `users.username` ve `companies.website` (`https?://`) biçim `CHECK` kısıtları ile 7 adet `LOWER(btrim(...))` benzersiz indeksi (`uq_users_username_lower`, `uq_users_student_number_lower` dâhil) tanımlıdır.
 
 ## 9. Kapsam Kararı (`internship_skills`)
 
@@ -254,3 +260,4 @@ Başlangıçta yalnızca uygulama katmanında planlanan iş kuralları son sür�
 ## 10. Sürüm Notu
 
 - **v1:** 9 tablo, PK/FK/UNIQUE/CHECK kısıtları, case-insensitive benzersiz indeksler, domain tetikleyicileri, `skill_id ON DELETE RESTRICT` ve performans indeksleri `src/db/schema.sql` ile tam senkronize edilmiştir.
+- **v2 (Final — 4. Hafta):** `users.username`, `users.student_number` (`UNIQUE` + kısmi indeksler), `chk_users_student_number_role` ve `companies`/`career_roles`/`users` güncelleme tetikleyicileri eklendi.

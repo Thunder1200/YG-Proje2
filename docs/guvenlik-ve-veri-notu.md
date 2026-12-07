@@ -1,14 +1,15 @@
 # Güvenli Sorgu ve Hassas Veri Kontrol Notu
 
-> **Issue:** [P2-14] Güvenli sorgu ve hassas veri tedbirlerinin uygulanması (#17)
-> **Kapsam:** `src/backend` (Express API ve veri erişim katmanı), `src/db/schema.sql`, `src/db/seed.sql`, depo geçmişi.
+> **Issue:** [P2-14] Güvenli sorgu ve hassas veri tedbirlerinin uygulanması (#17) — Final Senkronizasyon (#44, #45, #48)
+> **Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)
+> **Kapsam:** `src/backend` (Express API, JWT/RBAC ve veri erişim katmanı), `src/db/schema.sql`, `src/db/seed.sql`, depo geçmişi.
 > **Yöntem:** (1) Kaynak kodun satır satır incelenmesi, (2) çalışan API'ye gerçek SQL Injection saldırı dizgileri gönderilerek dinamik doğrulama, (3) örnek verinin ve depo geçmişinin tarama ile incelenmesi.
 
 ## 1. Sonuç Özeti
 
 | Tamamlanma ölçütü | Sonuç | Kanıt |
 |---|---|---|
-| Kullanıcı girdisi SQL metnine doğrudan birleştirilmiyor; parametreli sorgu kullanılıyor | ✅ Doğrulandı | Bölüm 2 (kod denetimi), Bölüm 3 (93 saldırı/güvenlik vakası, 93 geçti) |
+| Kullanıcı girdisi SQL metnine doğrudan birleştirilmiyor; parametreli sorgu kullanılıyor | ✅ Doğrulandı | Bölüm 2 (kod denetimi — 51 `query()` noktası), Bölüm 3 (103 saldırı/güvenlik vakası, 103 geçti) |
 | `seed.sql` ve test kayıtlarında gerçek kişiye ait özel veri yok | ✅ Onaylandı | Bölüm 4 |
 | Çıktı PR ile `docs/` klasörüne ekleniyor | ✅ | `docs/guvenlik-ve-veri-notu.md` |
 
@@ -29,9 +30,10 @@ Veritabanına yalnızca `src/backend/db/pool.js` içindeki `pool` üzerinden eri
 | `repositories/skillRepository.js` | 5 | `WHERE` koşulları, `UPDATE ... SET` | Aynı |
 | `repositories/internshipRepository.js` | 6 | `WHERE` koşulları, `UPDATE ... SET`, `isStudentUser` | Aynı |
 | `repositories/exploreRepository.js` | 7 | Çoklu `JOIN` + `WHERE` koşulları (`ESCAPE '\'`) | Aynı |
-| `repositories/reportRepository.js` | 17 | `WHERE`/`AND` koşulları | Aynı |
+| `repositories/reportRepository.js` | 18 | `WHERE`/`AND` koşulları | Aynı |
+| `repositories/userRepository.js` | 4 | Giriş (`email`/`username`/`student_number`), çapraz tekillik ve öğrenci ekleme | Aynı |
 | `db/pool.js` | 1 (`SELECT NOW()`) | Yok | Sabit sorgu |
-| **Toplam** | **46** | | |
+| **Toplam** | **51** | | |
 
 ### 2.3 Metin olarak birleştirilen her parçanın incelenmesi
 
@@ -65,10 +67,12 @@ Kod incelemesini kanıtlamak için `src/tests/sql-injection.test.mjs` yazıldı.
 | C | `POST /api/skills` gövdesinde saldırı dizgisi (kalıcı/stored enjeksiyon): değer **düz metin olarak aynen saklanmalı**, başka tablo etkilenmemeli | 5 | 5 |
 | D | `PUT` ile sütun adı enjeksiyonu ve yetkisiz sütun (`{"name = 'pwned' WHERE 1=1 --": "x"}`, `{"id": 999}`) — **400 beklenir**, alanlar yok sayılır | 2 | 2 |
 | E | `ILIKE` joker kaçışı (`?q=%`, `?q=___`) ve tekrarlı query parametresi (HPP) reddi | 4 | 4 |
-| F | Son durum: `users` tablosu ve parola özetleri bozulmadı | 1 | 1 |
-| **Toplam** | | **93** | **93** |
+| F | `POST /api/auth/login` kimlik doğrulama uç noktasında 5 SQLi saldırı dizgisi — **401 beklenir**, token üretilmez | 5 | 5 |
+| G | `POST /api/students` yeni öğrenci ekleme uç noktasında 5 SQLi saldırı dizgisi (kalıcı/stored) — düz metin saklanır, başka tablo etkilenmez, temizlenir | 5 | 5 |
+| Son | Son durum: `users` tablosu ve 12/12 `scrypt` parola özetleri bozulmadı | 1 | 1 |
+| **Toplam** | | **103** | **103** |
 
-**Testin gerçekten saldırıyı yakaladığının kanıtı (mutasyon denemesi):** `companyRepository.js` içindeki arama koşulu geçici olarak savunmasız hâle getirildi (`ILIKE '%${filters.q}%'`, dize birleştirme). Aynı test seti bu durumda **4 vakada başarısız oldu**: `' OR '1'='1` filtreyi tüm kayıtları döndüren hâle getirdi (SQLI-01), diğer üç saldırı dizgisi ise PostgreSQL sözdizimi hatası ve 500 ürettirdi (SQLI-03, 04, 05). Değişiklik ardından geri alındı ve depodaki gerçek kod değiştirilmedi. Yani 93/93 sonucu "test hiçbir şeyi yakalamıyor" durumundan kaynaklanmamaktadır.
+**Testin gerçekten saldırıyı yakaladığının kanıtı (mutasyon denemesi):** `companyRepository.js` içindeki arama koşulu geçici olarak savunmasız hâle getirildi (`ILIKE '%${filters.q}%'`, dize birleştirme). Aynı test seti bu durumda **4 vakada başarısız oldu**: `' OR '1'='1` filtreyi tüm kayıtları döndüren hâle getirdi (SQLI-01), diğer üç saldırı dizgisi ise PostgreSQL sözdizimi hatası ve 500 ürettirdi (SQLI-03, 04, 05). Değişiklik ardından geri alındı ve depodaki gerçek kod değiştirilmedi. Yani 103/103 sonucu "test hiçbir şeyi yakalamıyor" durumundan kaynaklanmamaktadır.
 
 ### Nasıl tekrar çalıştırılır?
 
@@ -78,6 +82,9 @@ psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/schema.sql
 psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/seed.sql
 cd src/backend && npm install
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node ../tests/sql-injection.test.mjs
+
+# veya proje kök dizininden hazır betikle tüm 213 testi çalıştırın:
+# Windows: scripts\testleri-calistir.bat   |   macOS & Linux: ./scripts/testleri-calistir.sh
 ```
 
 ## 4. Test Verisinin Anonimliği
@@ -88,7 +95,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 |---|---|---|
 | Kullanıcı adları (`users.full_name`) | `Öğrenci 01` … `Öğrenci 10`, `Danışman 01`, `Sistem Yöneticisi 01` (12 kayıt) | Numaralı rol etiketleri; gerçek kişi adı yok |
 | E-postalar | `ogrenci01@example.com` … `admin01@example.com` (12 adet) | RFC 2606 ayrılmış alan adı (`example.com`), kişiye bağlanamaz |
-| Parola özetleri | `$2b$10$syntheticPlaceholderHash0000…` | Bcrypt biçimini taklit eden sahte yer tutucu; gerçek bir parolanın özeti değildir |
+| Parola özetleri | `scrypt$<salt>$<hash>` (Node.js `crypto.scrypt`, 12 kayıt) | Her demo hesap için ayrı rastgele tuzlu gerçek `scrypt` özeti (`Ogrenci123!`, `Danisman123!`, `Admin123!`); düz metin saklanmaz |
 | Firmalar | `Alfa Sentetik Yazılım A.Ş.` … `Teta Siber Savunma Ltd.` (8 adet) | Yunan harfi/“Sentetik” adlı kurgusal kurumlar |
 | Web siteleri | `https://*.example.com` (8 adet) | `example.com` RFC 2606 ile ayrılmış belge alanıdır |
 | Staj özetleri (`internships.summary`) | Teknik, kişisiz tek cümleler (10 kayıt) | Kişi/firma tanımlayan bilgi yok |
@@ -106,8 +113,9 @@ Dosyanın başlığı da tüm verinin sentetik olduğunu belirtir.
 
 ### 4.3 Veri minimizasyonu (API ne döndürüyor?)
 
-- `users.email` ve `users.password_hash` sütunları **API kodunun hiçbir yerinde seçilmemektedir** (depodaki bu iki alana yapılan başvurular yalnızca şema, seed ve test dosyalarındadır). Dolayısıyla bir sorgu zafiyeti veya yanlış yapılandırma olsa bile bu alanlar normal akışla dışarı çıkmaz.
-- Raporlar öğrenci için yalnızca `id, full_name, department, grade_level` döndürür; ihtiyaç duyulmayan alanlar çekilmez.
+- `users.password_hash` sütunu **API yanıtlarının hiçbirinde dışarı döndürülmez** (`/api/auth/login`, `/api/auth/me` ve `/api/students` yalnızca güvenli profil alanlarını döner).
+- `users.email`, `username` ve `student_number` alanları yalnızca kimlik doğrulama yanıtlarında oturum sahibine (`/api/auth/login`, `/api/auth/me`) ve yetkili yeni kayıt yanıtında (`POST /api/students`) döner.
+- Raporlar ve `/api/reports/options` öğrenci için yalnızca `id, full_name, department, grade_level` döndürür; öğrenci rolü `/api/reports/options` içinde yalnızca kendi kaydını görür (yatay izolasyon).
 - Beklenmeyen (500) hatalarda istemciye ayrıntı verilmez; yalnızca genel mesaj döner, ayrıntı sunucu günlüğüne yazılır.
 
 ## 5. Güçlü Yönler
@@ -126,10 +134,10 @@ Aşağıdakilerin hiçbiri bir SQL Injection veya veri sızıntısı zafiyeti de
 |---|---|---|---|
 | O-01 | Düşük | Seed e-postaları başlangıçta `example.edu.tr` kullanıyordu. | ✅ **Uygulandı:** Tüm seed e-postaları RFC 2606 `@example.com` alanına çekildi. |
 | O-02 | Bilgi | `?q=` aramasında `%` ve `_` karakterlerinin `ILIKE` joker karakteri olarak çalışması. | ✅ **Uygulandı:** Tüm 7 `ILIKE` sorgusuna `escapeLikePattern()` + `ESCAPE '\'` eklendi (`SQLI-89..91`). |
-| O-03 | Orta (canlıya çıkmadan önce) | CORS kısıtlaması, HTTP güvenlik başlıkları, kimlik doğrulama ve hız sınırlama. | **Kısmi Uygulandı:** `CORS_ORIGIN` kısıtlaması ve temel HTTP güvenlik başlıkları (`nosniff`, `DENY`, `Referrer-Policy`, `CSP`) eklendi; JWT/oturum ve `express-rate-limit` canlı sürümde eklenecektir. |
-| O-04 | Düşük | `/api/reports/options` öğrencilerin sentetik `full_name`, `department`, `grade_level` bilgisini döndürür. | Gerçek veride bu uç noktayı yetkilendirmek. |
-| O-05 | Düşük | Kısıt ihlali hata yanıtlarında PostgreSQL `constraint` adının üretimde görünmesi. | ✅ **Uygulandı:** `constraint` alanı yalnızca `NODE_ENV !== 'production'` ortamında döndürülür. |
+| O-03 | Orta (canlıya çıkmadan önce) | CORS kısıtlaması, HTTP güvenlik başlıkları, kimlik doğrulama ve hız sınırlama. | ✅ **Uygulandı:** `CORS_ORIGIN` kısıtlaması, HTTP güvenlik başlıkları (`nosniff`, `DENY`, `Referrer-Policy`, `CSP`), asenkron tuzlu `scrypt` + zamanlama eşitliği, HS256 JWT (`requireAuth`/`requireRole`) ve `/api/auth/login` bellek içi hız sınırlaması (`429`) eklendi. |
+| O-04 | Düşük | `/api/reports/options` öğrencilerin sentetik `full_name`, `department`, `grade_level` bilgisini döndürür. | ✅ **Uygulandı:** Uç nokta `requireAuth` ile korunur; `student` rolü yalnızca kendi kaydını görür (`advisor`/`admin` tüm öğrencileri görür). |
+| O-05 | Düşük | Kısıt ihlali hata yanıtlarında PostgreSQL `constraint` adının üretimde görünmesi. | ✅ **Uygulandı:** `errorHandler.js` ve `students.js` `constraint` alanını yalnızca `NODE_ENV !== 'production'` ortamında döndürür. |
 
 ## 7. Sonuç
 
-Uygulamadaki tüm SQL sorguları (**46 çağrı noktası**) kullanıcı girdisini **parametre olarak** bağlamaktadır; metne eklenen parçalar yalnızca sabit metin, yer tutucu numarası veya sabit izin listesinden gelen sütun adıdır. Bu, hem kod incelemesiyle hem de **93 saldırı ve güvenlik vakasının tamamının** başarıyla geçtiği dinamik testle doğrulanmıştır. `seed.sql` ve test kayıtlarında gerçek kişiye ait veri bulunmamaktadır; tüm veriler sentetik ve anonimdir.
+Uygulamadaki tüm SQL sorguları (**51 çağrı noktası**) kullanıcı girdisini **parametre olarak** bağlamaktadır; metne eklenen parçalar yalnızca sabit metin, yer tutucu numarası veya sabit izin listesinden gelen sütun adıdır. Bu, hem kod incelemesiyle hem de **103 saldırı ve güvenlik vakasının tamamının** başarıyla geçtiği dinamik testle doğrulanmıştır. `seed.sql` ve test kayıtlarında gerçek kişiye ait veri bulunmamaktadır; tüm veriler sentetik ve anonimdir.

@@ -2,7 +2,7 @@
 
 # Staj ve Sektör Yetkinlik Haritası
 
-**Öğrenci yetkinliklerini sektör ve pozisyon beklentileriyle ilişkisel veritabanı üzerinde karşılaştıran yetkinlik boşluğu analizi ve karar destek uygulaması.**
+**Karadeniz Teknik Üniversitesi (KTÜ) Fen Fakültesi — Yazılım Geliştirme Bölümü** kapsamında geliştirilen; öğrenci yetkinliklerini sektör ve pozisyon beklentileriyle ilişkisel veritabanı üzerinde karşılaştıran yetkinlik boşluğu analizi ve karar destek uygulaması.
 
 <p>
   <img src="https://img.shields.io/badge/Vue.js-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue.js 3.5" />
@@ -269,8 +269,8 @@ Tarayıcıda **`http://localhost:5173`** adresini açın.
 
 | Windows (`.bat`) | macOS / Linux (`.sh`) | İşlev |
 | --- | --- | --- |
-| `scripts/projeyi-baslat.bat` | `./scripts/projeyi-baslat.sh` | Backend (`:3000`) ve Frontend (`:5173`) sunucularını başlatır, tarayıcıyı açar |
-| `scripts/projeyi-durdur.bat` | `./scripts/projeyi-durdur.sh` | Açık sunucu süreçlerini temiz şekilde sonlandırır |
+| `scripts/projeyi-baslat.bat` | `./scripts/projeyi-baslat.sh` | Eksik `node_modules` varsa otomatik kurar; Backend (`:3000`) ve Frontend (`:5173`) sunucularını başlatıp tarayıcıyı açar |
+| `scripts/projeyi-durdur.bat` | `./scripts/projeyi-durdur.sh` | `PORT` (`3000`) ve `5173` portlarındaki proje Node süreçlerini güvenle ve takılmadan sonlandırır |
 | `scripts/testleri-calistir.bat` | `./scripts/testleri-calistir.sh` | `yg_test` üzerinde tüm `213` otomatik testi çalıştırıp sonucu raporlar |
 | `scripts/veritabanini-sifirla.bat` | `./scripts/veritabanini-sifirla.sh` | `yg_proje2` ve `yg_test` veritabanlarını `schema.sql` + `seed.sql` ile sıfırlar |
 

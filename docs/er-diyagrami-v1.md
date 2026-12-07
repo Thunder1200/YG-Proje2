@@ -1,8 +1,9 @@
 # P2-04: Kavramsal ER Diyagramı
 
-**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)
-**İlgili Issue:** #7
-**Sürüm:** v1
+**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
+**İlgili Issue:** #7  
+**Sürüm:** v1 → Final (4. Hafta Senkronize)  
 **Bağlı Dokümanlar:** P2-01 (Senaryolar), P2-02 (FR/NFR), P2-03 (Veri Sözlüğü)
 
 ---
@@ -40,6 +41,8 @@ erDiagram
     users {
         integer id PK
         varchar full_name
+        varchar username UK
+        varchar student_number UK
         varchar email UK
         varchar password_hash
         varchar role
@@ -128,7 +131,7 @@ erDiagram
 
 | Varlık | Birincil anahtar | Diğer aday anahtar | Yabancı anahtar |
 |---|---|---|---|
-| Kullanıcı (`users`) | `id` | `email` | – |
+| Kullanıcı (`users`) | `id` | `email`, `username` *(opsiyonel)*, `student_number` *(opsiyonel)* | – |
 | Sektör (`sectors`) | `id` | `name` | – |
 | Firma (`companies`) | `id` | `name` | `sector_id` → `sectors` |
 | Pozisyon (`career_roles`) | `id` | (`sector_id`, `title`) | `sector_id` → `sectors` |
@@ -151,3 +154,4 @@ Pozisyonun bileşik aday anahtarı (`sector_id`, `title`) diyagramlarda tek bir 
 ## 7. Sürüm Notu
 
 - **v1:** İlk sürüm. Chen gösterimiyle 6 temel varlık, 5 adet 1:N ve 3 adet M:N ilişki. PK/FK adayları 9 tablo üzerinde gösterildi.
+- **v2 (Final — 4. Hafta):** Bölüm 3 Mermaid diyagramına ve Bölüm 5 anahtar adaylarına `users.username` ve `users.student_number` (`UK`) alanları işlendi; `er-diyagrami-v1.svg` kavramsal Chen gösterimi korundu.

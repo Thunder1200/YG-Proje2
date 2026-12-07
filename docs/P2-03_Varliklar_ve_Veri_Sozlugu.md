@@ -1,9 +1,10 @@
 # P2-03: Varlıklar ve Veri Sözlüğü
 
-**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)
-**Rol:** Analist (Grup 4)
-**İlgili Issue:** #6
-**Sürüm:** v1
+**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
+**Rol:** Analist (Grup 4)  
+**İlgili Issue:** #6  
+**Sürüm:** v1 → Final (4. Hafta Senkronize)  
 **Bağlı Dokümanlar:** P2-01 (Senaryolar), P2-02 (FR/NFR)
 
 ---
@@ -35,12 +36,14 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 | Alan | Tür | Z/İ | Kural |
 |---|---|---|---|
 | id | tamsayı | Z | PK, otomatik artar |
-| full_name | metin (120) | Z | Ad soyad |
-| email | metin (160) | Z | B, giriş için kullanılır |
-| password_hash | metin (255) | Z | Şifrenin özeti, düz metin saklanmaz |
+| full_name | metin (120) | Z | Ad soyad (boşluk-only olamaz) |
+| username | metin (60) | İ | B (büyük/küçük harf duyarsız), `^[a-zA-Z0-9._-]+$`, giriş için kullanılabilir |
+| student_number | metin (30) | İ | B (büyük/küçük harf duyarsız), yalnızca `student` rolü için (`chk_users_student_number_role`) |
+| email | metin (160) | Z | B (büyük/küçük harf duyarsız), giriş için kullanılır |
+| password_hash | metin (255) | Z | Tuzlu `scrypt` parola özeti (`scrypt$<salt>$<hash>`), düz metin saklanmaz |
 | role | metin (20) | Z | `student`, `advisor` veya `admin` |
 | department | metin (120) | İ | Bölüm, öğrenciler için |
-| grade_level | küçük tamsayı | İ | 1–4 arası, öğrenciler için |
+| grade_level | küçük tamsayı | İ | 1–4 arası, yalnızca `student` rolü için (`chk_users_grade_role`) |
 | created_at | tarih-saat | Z | Varsayılan: kayıt anı |
 | updated_at | tarih-saat | Z | Her güncellemede otomatik değişir |
 
@@ -149,8 +152,9 @@ Zorunlu alanlar **Z** ile, isteğe bağlı alanlar **İ** ile işaretlenmiştir.
 3. **Staj değerlendirmesi (`overall_rating`, `summary`):** Staj formunda ve tablosunda opsiyonel olarak saklanır ve görüntülenir.
 4. **Tamamlanan staj ve bitiş tarihi:** `schema.sql` içine eklenen `chk_internships_completed_end_date` kısıtı ve API kontrolüyle hem DB hem uygulama katmanında zorunlu kılınmıştır.
 5. **Yetkinlik silinmesi:** `role_skills`, `student_skills` ve `internship_skills` tablolarında `skill_id` `ON DELETE RESTRICT` ile korunur; kullanılan yetkinlik silinmek istendiğinde `409 Conflict` döner.
-6. **Rol ve sektör tutarlılığı:** `student_skills` ve `internships` için `role = 'student'` ve firma–pozisyon sektör uyumu `schema.sql` tetikleyicileriyle veritabanı katmanında da garanti altına alınmıştır.
+6. **Rol, kimlik ve sektör tutarlılığı:** `users.username` ve `users.student_number` alanları büyük/küçük harf duyarsız kısmi benzersiz indekslerle (`uq_users_username_lower`, `uq_users_student_number_lower`) ve `chk_users_student_number_role` kısıtıyla korunur. Ayrıca `student_skills`, `internships`, `companies`, `career_roles` ve `users` üzerindeki tetikleyiciler `role = 'student'` ve firma–pozisyon sektör uyumunu hem ekleme hem güncelleme anında garanti altına alır.
 
 ## 6. Sürüm Notu
 
 - **v1:** İlk sürüm. 9 varlık, `schema.sql` ile birebir eşleşen alan listesi, ilişki tablosu ve şema farkları. Ekip kararları Bölüm 5'te işlendi.
+- **v2 (Final — 4. Hafta):** `users` tablosuna eklenen `username`, `student_number`, tuzlu `scrypt` parola yapısı ve yeni güncelleme tetikleyicileri veri sözlüğüne işlendi.

@@ -1,10 +1,11 @@
 # P2-02: Fonksiyonel ve Fonksiyonel Olmayan Gereksinimler
 
-**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)
-**Rol:** Analist (Grup 4)
-**İlgili Issue:** #5
-**Sürüm:** v1
-**Bağlı Doküman:** P2-01 Paydaş ve Kullanım Senaryoları (v1)
+**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
+**Rol:** Analist (Grup 4)  
+**İlgili Issue:** #5  
+**Sürüm:** v1 → Final (4. Hafta Senkronize)  
+**Bağlı Doküman:** P2-01 Paydaş ve Kullanım Senaryoları
 
 ---
 
@@ -81,23 +82,24 @@ Aşağıdaki konular ekipte karara bağlandı. Dokümandaki kurallar bu kararlar
 
 1. **Staj kaydında pozisyon:** Veritabanında ve API/arayüzde isteğe bağlı (`ON DELETE SET NULL`) tutulur; ancak bir pozisyon seçilirse firmanın bağlı olduğu sektöre ait olması hem arayüzde hem veritabanı tetikleyicisinde (`chk_internships_sector_match`) zorunlu tutulur. Pozisyon silinirse staj kaydı korunur ve pozisyon alanı boşalır.
 2. **Kullanılan yetkinlik silinemez.** Yetkinliğe bağlı öğrenci kaydı, pozisyon beklentisi ya da staj kaydı varsa silme engellenir. Bu kural veritabanında `ON DELETE RESTRICT` ile uygulanır. Şema değişikliği P2-06 tarafından yapılır.
-3. **Hesap açma:** Kendi kayıt ekranı ve e-posta doğrulaması kapsam dışıdır. Demo hesapları `seed.sql` ve admin üzerinden hazırlanır. İleride kayıt eklenirse yalnızca temel format ve tekillik kontrolü yapılır.
+3. **Hesap açma:** Öğrencinin kendi kendine kayıt ekranı ve e-posta doğrulaması kapsam dışıdır. Başlangıç demo hesapları `seed.sql` ile yüklenir; 4. hafta kapsamıyla Admin ve Koordinatör rolleri modal üzerinden (`POST /api/students`) temel biçim, zorunlu alan ve tekillik (`409 Conflict`) kontrolleriyle yeni öğrenci ekleyebilir. Eklenen öğrenci anında kendi bilgileriyle giriş yapabilir.
 4. **Staj değerlendirmesi:** Staj formunda opsiyonel alan olarak bulunur. Analiz ve raporlarda kullanılmaz. Zaman yetmezse tamamen kapsam dışı bırakılır.
 
 Staj kaydını öğrenci girer.
 
-## 5. İzlenebilirlik Özeti ve v1 Gerçekleşme Durumu
+## 5. İzlenebilirlik Özeti ve Final Gerçekleşme Durumu
 
-| Hikâye | Bağlı FR | v1 Durumu | İlgili Uç Nokta / Ekran |
+| Hikâye | Bağlı FR | Final Durumu | İlgili Uç Nokta / Ekran |
 |---|---|---|---|
-| US-01 | FR-01, FR-02, FR-03 | Kısmi (Veri modeli + okuma/JOIN aktif; profil yazma ekranı v2) | `seed.sql`, `/api/explore/student-skills`, `ExploreView.vue` |
+| US-01 | FR-01, FR-02, FR-03 | Kısmi (Veri modeli + okuma/JOIN aktif; profil yazma ekranı ileri sürüm) | `seed.sql`, `/api/explore/student-skills`, `ExploreView.vue` |
 | US-02 | FR-04 | ✅ Uygulandı | `/api/reports/skill-gap`, `GapView.vue`, `GapResult.vue` |
 | US-03 | FR-05 | ✅ Uygulandı | `/api/internships`, `InternshipsView.vue` |
-| US-04 | FR-06, FR-07, FR-08, FR-09, FR-10 | ✅ Uygulandı *(FR-06/FR-09 katalog yazma ekranı v2)* | `/api/companies`, `/api/roles`, `/api/skills`, `CompaniesView`, `RolesView`, `SkillsView` |
+| US-04 | FR-06, FR-07, FR-08, FR-09, FR-10 | ✅ Uygulandı *(FR-06/FR-09 katalog yazma ekranı ileri sürüm)* | `/api/companies`, `/api/roles`, `/api/skills`, `CompaniesView`, `RolesView`, `SkillsView` |
 | US-05 | FR-11, FR-12 | ✅ Uygulandı | `/api/explore/*`, `/api/reports/student-gaps`, `ExploreView.vue` |
 | US-06 | FR-13, FR-14 | ✅ Uygulandı | `/api/reports/top-skills`, `/api/reports/student-gaps`, `ReportsView.vue` |
-| Tüm hikâyeler | FR-15 | Kapsam dışı (v2 — oturum açma yerine rol bazlı yan menü ayrımı) | `App.vue`, `router.js` |
+| Tüm hikâyeler | FR-15 | ✅ Uygulandı *(4. Hafta: Login, JWT/RBAC, Rota Koruması & Yeni Öğrenci Ekleme)* | `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/students`, `LoginView.vue`, `AddStudentModal.vue`, `router.js`, `authMiddleware.js` |
 
 ## 6. Sürüm Notu
 
-- **v1:** İlk sürüm. 15 FR, 5 NFR. CRUD kapsamı hocanın metnine göre sınırlandı. Ekip kararları (pozisyon zorunluluğu, yetkinlik silme kısıtı, hesap açma, staj değerlendirmesi) Bölüm 4'te kapatıldı.
+- **v1:** İlk sürüm. 15 FR, 5 NFR. CRUD kapsamı ders proje metnine göre sınırlandı. Ekip kararları (pozisyon zorunluluğu, yetkinlik silme kısıtı, hesap açma, staj değerlendirmesi) Bölüm 4'te kapatıldı.
+- **v2 (Final — 4. Hafta):** `FR-15` kapsamındaki rol bazlı kimlik doğrulama (`scrypt` + HS256 JWT, `requireAuth`/`requireRole`, Vue Router rota koruması) ve Admin/Koordinatör için yeni öğrenci ekleme (`POST /api/students`, `409 Conflict`) tamamlanarak **213 / 213** otomatik test ile doğrulandı.

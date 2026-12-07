@@ -1,15 +1,16 @@
 # Veri Doğrulama ve Referans Bütünlüğü Test Raporu
 
-> **Issue:** [P2-13] Veri doğrulama ve referans bütünlüğünün sınanması (#16)
+> **Issue:** [P2-13] Veri doğrulama ve referans bütünlüğünün sınanması (#16) — Final Senkronizasyon (#44, #45, #48)
+> **Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)
 > **Test ortamı:** PostgreSQL 13+ (güncel doğrulama PostgreSQL 19), boş bir veritabanına `src/db/schema.sql` + `src/db/seed.sql` yüklenmiş; Node.js + Express API (`src/backend`).
-> **Test betiği:** `src/tests/integrity.test.mjs`
+> **Test betiği:** `src/tests/integrity.test.mjs` *(tüm 213 test için `scripts/testleri-calistir.bat` / `./scripts/testleri-calistir.sh`)*
 
 ## 1. Amaç ve Kapsam
 
 Veritabanı kısıtlarının (Foreign Key, NOT NULL, UNIQUE, CHECK, domain tetikleyicileri) hatalı veriyi gerçekten engellediği ve uygulamanın hatalı girişte **açıklayıcı bir Türkçe hata mesajı** döndürdüğü iki katmanda doğrulanmıştır:
 
 1. **Veritabanı katmanı:** Doğrudan SQL ile; her vaka bir transaction içinde çalıştırılıp `ROLLBACK` ile geri alınmıştır (veri değişmez).
-2. **API (uygulama) katmanı:** Çalışan Express API'sine HTTP istekleri gönderilmiş, dönen HTTP durum kodu ve hata mesajı kaydedilmiştir. Bu test paketi veritabanı ve API katmanlarını doğrudan doğrular; Vue 3 arayüz form doğrulamaları ayrı bileşenlerde (`src/frontend/src/views/`) yer alır. `users` ve `student_skills` için API yazma uç noktası olmadığından bu tablolar veritabanı katmanında sınanmıştır.
+2. **API (uygulama) katmanı:** Çalışan Express API'sine JWT yetkilendirmeli (ve negatif Auth testlerinde tokensız/geçersiz tokenlı) HTTP istekleri gönderilmiş, dönen HTTP durum kodu ve hata mesajı kaydedilmiştir. Bu test paketi veritabanı ve API katmanlarını doğrudan doğrular; Vue 3 arayüz form doğrulamaları ayrı bileşenlerde (`src/frontend/src/views/`, `AddStudentModal.vue`) yer alır. `users` tablosu için 4. haftada `POST /api/students` uç noktası eklenip `integration.test.mjs` (`E2E-10`) ile sınanmış; `student_skills` ise veritabanı katmanında sınanmıştır.
 
 Her kısıt için en az bir **negatif** (reddedilmesi beklenen) ve mümkün olan yerde **pozitif** (kabul edilmesi beklenen) vaka vardır.
 
@@ -23,6 +24,9 @@ psql -U postgres -d yg_test -v ON_ERROR_STOP=1 -f src/db/seed.sql
 
 cd src/backend && npm install
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node ../tests/integrity.test.mjs
+
+# veya proje kök dizininden hazır betikle tüm 213 testi çalıştırın:
+# Windows: scripts\testleri-calistir.bat   |   macOS & Linux: ./scripts/testleri-calistir.sh
 ```
 
 ### Beklenen sonuç gösterimi
@@ -30,18 +34,19 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 - Veritabanı vakalarında **Beklenen / Gerçek** sütunu `OK` (işlem kabul edildi) veya PostgreSQL **SQLSTATE** kodudur: `23503`/`23001` FK/RESTRICT, `23502` NOT NULL, `23505` UNIQUE, `23514` CHECK/tetikleyici.
 - API vakalarında **Beklenen / Gerçek** sütunu HTTP durum kodudur.
 
-## 2. Özet
+## 2. Özet (Final — 100 / 100)
 
 | Kısıt türü | DB vaka | DB geçen | API vaka | API geçen |
 |---|---|---|---|---|
 | FK (`RESTRICT`/`CASCADE`/`SET NULL`) | 18 | 18 | 5 | 5 |
 | NOT NULL | 10 | 10 | 7 | 7 |
-| UNIQUE (ve case-insensitive indeks) | 11 | 11 | 3 | 3 |
-| CHECK & domain tetikleyicileri | 17 | 17 | 5 | 5 |
+| UNIQUE (ve case-insensitive indeks, `username`/`student_number` dâhil) | 13 | 13 | 3 | 3 |
+| CHECK & domain tetikleyicileri (`sector_id` güncelleme dâhil) | 20 | 20 | 5 | 5 |
 | Veri tipi / sınır / biçim / pozitif | — | — | 9 | 9 |
-| **Toplam** | **56** | **56** | **29** | **29** |
+| Kimlik Doğrulama (JWT `401`, `alg:none`, süresi dolmuş) & RBAC (`403`) | — | — | 10 | 10 |
+| **Toplam** | **61** | **61** | **39** | **39** |
 
-**Sonuç:** Tüm şema sıkılaştırmaları, PR #32 (`skill_id ON DELETE RESTRICT` + `DB-FK-15..18`, `API-21`) ve son denetim düzeltmeleri (`DB-UQ-11`, `DB-CK-12..17`, `API-22..29`) sonrasında toplam **85 vakanın 85'i geçti, 0'ı kaldı.** İlk koşuda (düzeltmelerden önce) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir.
+**Sonuç:** İlk 3 hafta doğrulamaları (`85 / 85`) üzerine 4. haftada eklenen `username`/`student_number` tekillik kısıtları (`DB-UQ-12..13`), rol/sektör güncelleme tetikleyicileri (`DB-CK-18..20`) ve Auth/JWT/RBAC vakaları (`API-30..39`) ile toplam **100 vakanın 100'ü geçti, 0'ı kaldı.** *(Proje geneli toplamı: `100` bütünlük + `103` SQLi + `10` E2E = **213 / 213**.)* İlk koşuda (PR #24 öncesi) 62 vakanın 61'i geçmiş, 1'i (API-08) kalmıştı; bu vaka ve bulunan iki eksiklik 5. bölümde ayrıntılı verilmiştir.
 
 ## 3. Veritabanı Katmanı Test Kayıtları
 
@@ -86,6 +91,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 | DB-UQ-09 | UNIQUE | student_skills: aynı (user_id, skill_id) çifti (bileşik PK) | `23505` | `23505` | duplicate key value violates unique constraint "student_skills_pkey" | ✅ Geçti |
 | DB-UQ-10 | UNIQUE | internship_skills: aynı (internship_id, skill_id) çifti (bileşik PK) | `23505` | `23505` | duplicate key value violates unique constraint "internship_skills_pkey" | ✅ Geçti |
 | DB-UQ-11 | UNIQUE | Büyük/küçük harf duyarsız yetkinlik tekilliği (`vue.js`) | `23505` | `23505` | duplicate key value violates unique constraint "uq_skills_name_lower" | ✅ Geçti |
+| DB-UQ-12 | UNIQUE | Aynı `username` ile ikinci kullanıcı (büyük/küçük harf duyarsız) | `23505` | `23505` | duplicate key value violates unique constraint "uq_users_username_lower" | ✅ Geçti |
+| DB-UQ-13 | UNIQUE | Aynı öğrenci numarası (`student_number`) ile ikinci kullanıcı | `23505` | `23505` | duplicate key value violates unique constraint "users_student_number_key" | ✅ Geçti |
 | DB-CK-01 | CHECK | Geçersiz kullanıcı rolü | `23514` | `23514` | new row for relation "users" violates check constraint "users_role_check" | ✅ Geçti |
 | DB-CK-02 | CHECK | grade_level = 5 (1-4 dışı) | `23514` | `23514` | new row for relation "users" violates check constraint "users_grade_level_check" | ✅ Geçti |
 | DB-CK-03 | CHECK | grade_level = 4 sınır değeri (pozitif) | `OK` | `OK` | — | ✅ Geçti |
@@ -103,6 +110,9 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 | DB-CK-15 | CHECK | `companies.website` geçersiz şema (`javascript:`) | `23514` | `23514` | violates check constraint "companies_website_check" | ✅ Geçti |
 | DB-CK-16 | CHECK | `advisor` rolündeki kullanıcıya `grade_level` atanamaz | `23514` | `23514` | violates check constraint "chk_users_grade_role" | ✅ Geçti |
 | DB-CK-17 | CHECK | `skills.name` yalnızca boşluklardan oluşamaz | `23514` | `23514` | violates check constraint "skills_name_check" | ✅ Geçti |
+| DB-CK-18 | CHECK | `advisor` rolündeki kullanıcıya `student_number` atanamaz | `23514` | `23514` | violates check constraint "chk_users_student_number_role" | ✅ Geçti |
+| DB-CK-19 | CHECK | Stajı olan firmanın `sector_id` değeri pozisyon sektörüyle çelişemez | `23514` | `23514` | Bu firmaya bağlı staj kayıtlarının pozisyon sektörü ile yeni firma sektörü uyuşmuyor. | ✅ Geçti |
+| DB-CK-20 | CHECK | Stajı olan pozisyonun `sector_id` değeri firma sektörüyle çelişemez | `23514` | `23514` | Bu pozisyona bağlı staj kayıtlarının firma sektörü ile yeni pozisyon sektörü uyuşmuyor. | ✅ Geçti |
 
 ### 3.1 Çalıştırılan SQL ifadeleri
 
@@ -196,6 +206,16 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 | API-27 | CHECK | POST /api/internships — `completed` stajda `end_date` eksik | `400` | `400` | Tamamlanan staj kaydı için bitiş tarihi (end_date) zorunludur. | ✅ Geçti |
 | API-28 | Tip | POST /api/companies — boolean `sector_id` tip zorlaması reddi | `400` | `400` | Geçersiz sector_id değeri: pozitif tam sayı bekleniyor. | ✅ Geçti |
 | API-29 | Sınır | POST /api/skills — 100KB üstü istek gövdesi (`413`) | `413` | `413` | İstek gövdesi izin verilen boyut sınırını (100KB) aşıyor. | ✅ Geçti |
+| API-30 | Auth | GET /api/companies — token olmadan erişim reddi (`401`) | `401` | `401` | Bu işlem için oturum açmanız gerekiyor. | ✅ Geçti |
+| API-31 | Auth | GET /api/companies — geçersiz JWT token reddi (`401`) | `401` | `401` | Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın. | ✅ Geçti |
+| API-32 | Auth | POST /api/auth/login — hatalı şifre ile giriş reddi (`401`) | `401` | `401` | E-posta/kullanıcı adı veya şifre hatalı. | ✅ Geçti |
+| API-33 | RBAC | POST /api/auth/login — yanlış rol sekmesiyle giriş reddi (`403`) | `403` | `403` | Bu hesap seçilen rol ile giriş yapma yetkisine sahip değildir. | ✅ Geçti |
+| API-34 | RBAC | POST /api/companies — öğrenci rolüyle yazma reddi (`403`) | `403` | `403` | Bu işlem için yetkiniz bulunmamaktadır. | ✅ Geçti |
+| API-35 | RBAC | GET /api/reports/top-skills — öğrenci rolüne kapalı (`403`) | `403` | `403` | Bu işlem için yetkiniz bulunmamaktadır. | ✅ Geçti |
+| API-36 | RBAC | GET /api/explore/role-skills — öğrenci rolüne kapalı (`403`) | `403` | `403` | Bu işlem için yetkiniz bulunmamaktadır. | ✅ Geçti |
+| API-37 | Auth | POST /api/auth/login — metin dışı `role` nesnesi reddi (`400`) | `400` | `400` | Geçersiz rol değeri. İzin verilenler: student, advisor, admin. | ✅ Geçti |
+| API-38 | Auth | GET /api/companies — `alg:none` sahte JWT reddi (`401`) | `401` | `401` | Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın. | ✅ Geçti |
+| API-39 | Auth | GET /api/companies — süresi dolmuş JWT reddi (`401`) | `401` | `401` | Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın. | ✅ Geçti |
 
 ### 4.1 Gönderilen istekler
 
@@ -256,5 +276,5 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_t
 
 ### Kapsam dışı / sınırlamalar
 
-- Bu betik DB ve API katmanlarını doğrudan test eder; Vue 3 arayüz formlarındaki istemci doğrulamaları `src/frontend/src/views/` bileşenlerinde ayrıca uygulanmıştır.
-- `users` ve `student_skills` için API yazma uç noktası yoktur; bu tablolar DB katmanında sınanmıştır.
+- Bu betik DB ve API katmanlarını doğrudan test eder; Vue 3 arayüz formlarındaki istemci doğrulamaları `src/frontend/src/views/` ve `AddStudentModal.vue` bileşenlerinde ayrıca uygulanmıştır.
+- `student_skills` için API yazma uç noktası olmadığından bu tablo DB katmanında sınanmıştır; `users` tablosu için yeni öğrenci ekleme akışı (`POST /api/students`) `src/tests/integration.test.mjs` (`E2E-10`) içinde ayrıca doğrulanır.

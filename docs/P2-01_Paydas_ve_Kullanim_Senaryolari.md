@@ -1,9 +1,10 @@
 # P2-01: Paydaş ve Kullanım Senaryoları
 
-**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)
-**Rol:** Analist (Grup 4)
-**İlgili Issue:** #4
-**Sürüm:** v1
+**Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
+**Rol:** Analist (Grup 4)  
+**İlgili Issue:** #4  
+**Sürüm:** v1 → Final (4. Hafta Senkronize)
 
 ---
 
@@ -122,13 +123,14 @@ Her hikâyede tek bir kullanıcı tipi vardır.
 
 ## 5. Varsayımlar
 
-- Öğrenci ve danışman kendi kullanıcı adı ve şifresiyle giriş yapar. Bu roller `users` tablosunda tutulur.
-- Danışman veri girmez; yalnızca görüntüler ve raporlara bakar. Teknik dokümanda danışmanın veri girmesi zorunlu tutulmuyor.
-- Admin sektör, firma, pozisyon ve yetkinlik bilgilerini manuel girer. Test verisi de bu rol üzerinden hazırlanır.
-- Öğrenciler yalnızca kendi verilerini görür. Danışman tüm öğrencilerin verilerini görür.
-- Staj kaydını öğrenci girer.
-- Tüm test verileri sentetiktir; gerçek kişi verisi kullanılmaz.
+- Öğrenci, danışman/koordinatör ve admin kendi e-posta, kullanıcı adı veya öğrenci numarası ile şifresini girerek (`POST /api/auth/login`) oturum açar. Bu roller `users` tablosunda tuzlu `scrypt` parola özetleriyle tutulur.
+- Danışman/koordinatör tüm öğrencilerin verilerini ve raporlarını görüntüler; 4. hafta kapsamıyla birlikte Admin'e ek olarak sisteme yeni öğrenci kaydı (`POST /api/students`) da oluşturabilir.
+- Admin sektör, firma, pozisyon ve yetkinlik kataloglarını yönetir ve yeni öğrenci ekleyebilir.
+- Öğrenciler yalnızca kendi verilerini (kendi yetkinlik analizi ve kendi staj kayıtlarını) görür ve yönetir; yetkisiz sayfa ve API erişimleri `403 Forbidden` ile engellenir.
+- Staj kaydını öğrenci (kendi adına) veya danışman/admin (tüm öğrenciler adına) girebilir.
+- Tüm test verileri sentetiktir (`@example.com`); gerçek kişi verisi kullanılmaz.
 
 ## 6. Sürüm Notu
 
 - **v1:** İlk sürüm. Asıl kullanıcılar öğrenci ve danışman. Admin veri girişini yapar. Firma kapsam dışı, veri kaynağı olarak tanımlandı. Pozisyonlar sektöre bağlı tanımlandı. Danışman hem güçlü hem eksik yetkinlikleri görür. 4 persona, 6 kullanıcı hikâyesi, 5 kullanım senaryosu.
+- **v2 (Final — 4. Hafta):** Rol bazlı giriş (Login & HS256 JWT + RBAC, `#44`/`#46`) ve Admin/Koordinatör için modal üzerinden yeni öğrenci ekleme (`POST /api/students`, `#45`/`#47`) akışları eklenerek tüm senaryolar uçtan uca tamamlandı.

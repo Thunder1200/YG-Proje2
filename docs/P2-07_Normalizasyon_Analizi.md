@@ -1,8 +1,9 @@
 # P2-07: Veritabanı Normalizasyon Analizi (1NF – 3NF)
 
 **Proje:** Staj ve Sektör Yetkinlik Haritası (`YG-Proje2`)  
+**Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)  
 **İlgili Issue:** #10 (`[P2-07] Normalizasyon analizinin yapılması (1NF – 3NF)`)  
-**Kaynak Şema:** `src/db/schema.sql` (PostgreSQL 13+, 9 tablo)
+**Kaynak Şema:** `src/db/schema.sql` (PostgreSQL 13+, 9 tablo — Final Sürüm)
 
 ---
 
@@ -126,7 +127,7 @@ Tekil birincil anahtarlı varlık tabloları (`users`, `sectors`, `companies`, `
 
 | Tablo | Birincil Anahtar (PK) | Aday Anahtarlar (UNIQUE) | İşlevsel Bağımlılıklar (FD) |
 | --- | --- | --- | --- |
-| `users` | `id` | `email` | `id -> full_name, email, password_hash, role, department, grade_level, created_at, updated_at`<br>`email -> id, full_name, password_hash, role, department, grade_level, created_at, updated_at` |
+| `users` | `id` | `email`, `username` *(opsiyonel)*, `student_number` *(opsiyonel)* | `id -> full_name, username, student_number, email, password_hash, role, department, grade_level, created_at, updated_at`<br>`email -> id, full_name, username, student_number, password_hash, role, department, grade_level, created_at, updated_at` |
 | `sectors` | `id` | `name` | `id -> name, description, created_at`<br>`name -> id, description, created_at` |
 | `companies` | `id` | `name` | `id -> name, sector_id, city, company_size, website, created_at`<br>`name -> id, sector_id, city, company_size, website, created_at` |
 | `career_roles` | `id` | `(sector_id, title)` | `id -> sector_id, title, description, seniority_target, created_at`<br>`(sector_id, title) -> id, description, seniority_target, created_at` |
@@ -153,7 +154,7 @@ Tekil birincil anahtarlı varlık tabloları (`users`, `sectors`, `companies`, `
 | 9 | `internship_skills` | `(internship_id, skill_id)` | ✓ | ✓ | ✓ | Staj–yetkinlik N:M tekrarlayan grubu ayrıştırıldı; `usage_level` bileşik PK'nin tamamına bağımlı. |
 
 ### BCNF (Boyce-Codd Normal Formu) Kısa Değerlendirmesi
-Tüm 9 tabloda aşikar olmayan (non-trivial) her işlevsel bağımlılığın sol tarafındaki belirleyici (determinant) bir **aday anahtardır** (`id`, `email`, `name`, `(sector_id, title)` veya bileşik PK). Dolayısıyla mevcut şema yalnızca **3NF** değil, aynı zamanda **BCNF** koşulunu da sağlamaktadır.
+Tüm 9 tabloda aşikar olmayan (non-trivial) her işlevsel bağımlılığın sol tarafındaki belirleyici (determinant) bir **aday anahtardır** (`id`, `email`, boş olmayan `username`/`student_number`, `name`, `(sector_id, title)` veya bileşik PK). Dolayısıyla mevcut şema yalnızca **3NF** değil, aynı zamanda **BCNF** koşulunu da sağlamaktadır.
 
 ---
 
