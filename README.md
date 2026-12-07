@@ -403,7 +403,7 @@ Giriş ekranındaki **Örnek Hesaplar** kartındaki **Doldur** butonlarıyla her
 | :---: | :---: |
 | ![Rol Bazlı Giriş Ekranı](presentation/screenshots/00-giris-ekrani-login.png) | ![Yeni Öğrenci Ekleme Modalı](presentation/screenshots/05-yeni-ogrenci-ekleme-modali.png) |
 
-| Yetkinlik Boşluğu Analizi (`Öğrenci`) | Koordinatör Raporları & KPI Özeti (`Danışman`) |
+| Yetkinlik Boşluğu Analizi (`Öğrenci`) | Koordinatör Raporları & KPI Özeti (`Koordinatör`) |
 | :---: | :---: |
 | ![Yetkinlik Boşluğu Analizi](presentation/screenshots/01-yetkinlik-boslugu-analizi.png) | ![Koordinatör Raporları](presentation/screenshots/02-koordinator-raporlari.png) |
 
