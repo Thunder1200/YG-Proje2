@@ -331,7 +331,8 @@ YG-Proje2/
 │   ├── guvenlik-ve-veri-notu.md
 │   └── entegrasyon-test-raporu.md
 ├── presentation/                           # Final sunum slaytları ve canlı ekran görüntüleri
-│   ├── YG-Proje2-Final-Sunumu.pptx         # 11 slaytlık final proje sunumu (16:9)
+│   ├── YG-Proje2-Final-Sunumu.pptx         # 11 slaytlık final proje sunumu (PowerPoint, 16:9)
+│   ├── YG-Proje2-Final-Sunumu.pdf          # 11 slaytlık final proje sunumu (PDF, 16:9)
 │   └── screenshots/                        # 6 yüksek çözünürlüklü uygulama ekran görüntüsü
 ├── scripts/                                # Tek adımda başlatma, test ve DB sıfırlama betikleri (Windows .bat / macOS & Linux .sh)
 │   ├── projeyi-baslat.bat & .sh
@@ -384,7 +385,7 @@ YG-Proje2/
 ## Demo Giriş Bilgileri ve Ekran Görüntüleri
 
 - **Yerel Demo Adresi:** `http://localhost:5173` *(API Sağlık Kontrolü: `http://localhost:3000/api/health`)*
-- **Final Proje Sunumu:** [YG-Proje2-Final-Sunumu.pptx](presentation/YG-Proje2-Final-Sunumu.pptx)
+- **Final Proje Sunumu:** [YG-Proje2-Final-Sunumu.pptx](presentation/YG-Proje2-Final-Sunumu.pptx) · [YG-Proje2-Final-Sunumu.pdf](presentation/YG-Proje2-Final-Sunumu.pdf)
 - **Veri Gizliliği:** Tüm başlangıç verileri (`src/db/seed.sql`) sentetik ve anonimdir (`10` öğrenci, `1` danışman, `1` admin, `5` sektör, `8` firma, `11` pozisyon, `20` yetkinlik, `10` staj kaydı — toplam `223` kayıt; RFC 2606 `@example.com`); gerçek kişi veya kurum verisi içermez.
 
 ### Demo Hesapları
