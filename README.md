@@ -49,6 +49,52 @@
 
 Uygulama açıldığında tarayıcınızda **`http://localhost:5173`** adresinde hazırdır *(API Sağlık: `http://localhost:3000/api/health`)*.
 
+### Desteklenen İşletim Sistemleri ve Linux Dağıtımları
+
+| Platform / Dağıtım | Taban & Paket Yöneticisi | Başlatıcı | Not |
+| --- | --- | --- | --- |
+| **Windows 10 / 11** | Windows · `winget` | `scripts/windows/*.bat` | Çift tıkla kurulum, başlatma ve kaldırma (PowerShell 5.1+ / 7+) |
+| **macOS** *(Apple Silicon & Intel)* | macOS · `brew` | `scripts/macos/*.command` | Çift tıkla başlatıcı; keg-only `postgresql@16` yolu otomatik eklenir |
+| **Debian (12+)** | Debian · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; PostgreSQL servisi kurulumda otomatik başlar |
+| **Ubuntu** *(24.04+ / 22.04)* | Debian/Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | 24.04+ doğrudan uyumlu; 22.04 için Node 18+ gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Linux Mint** | Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; Cinnamon menüsü için `.desktop` kısayolları üretilir |
+| **Pop!_OS** | Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; 22.04 tabanlı sürümde Node 18+ önerilir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Zorin OS** | Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; uygulama menüsünden tek tıkla açılır |
+| **elementary OS** | Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; `.desktop` veya mevcut terminalden çalıştırılır |
+| **KDE neon** | Ubuntu · `apt` | `scripts/linux/*.sh` + `.desktop` | Doğrudan uyumlu; `konsole` ile otomatik açılır |
+| **Fedora Workstation** | Fedora · `dnf` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Fedora KDE Plasma** | Fedora · `dnf` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Fedora Silverblue** *(Atomic)* | Fedora Atomic · `rpm-ostree` | `scripts/linux/*.sh` + `.desktop` | `rpm-ostree` sonrası yeniden başlatma veya `toolbox`/`distrobox` ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Fedora Kinoite** *(Atomic)* | Fedora Atomic · `rpm-ostree` | `scripts/linux/*.sh` + `.desktop` | `rpm-ostree` sonrası yeniden başlatma veya `toolbox`/`distrobox` ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Bazzite** | Fedora Atomic · `rpm-ostree` | `scripts/linux/*.sh` + `.desktop` | `rpm-ostree` sonrası yeniden başlatma veya `toolbox`/`distrobox` ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Nobara** | Fedora · `dnf` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **Arch Linux** | Arch · `pacman` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **EndeavourOS** | Arch · `pacman` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+| **CachyOS** | Arch · `pacman` | `scripts/linux/*.sh` + `.desktop` | Temiz PostgreSQL kurulumunda tek seferlik `initdb` gerekir ([kılavuz](docs/BASIT-KILAVUZ.md)) |
+
+### Desteklenen Linux Masaüstü Ortamları (DE) ve Pencere Yöneticileri (WM)
+
+`scripts/linux/kisayollari-olustur.sh` tarafından oluşturulan `.desktop` başlatıcıları, `scripts/lib/terminal-ac.sh` üzerinden kurulu terminal emülatörünü (`xdg-terminal-exec`, `gnome-terminal`, `kgx`, `konsole`, `kitty`, `alacritty`, `wezterm`, `foot`, `xfce4-terminal`, `mate-terminal`, `tilix`, `terminator`, `urxvt`, `xterm`) otomatik algılayarak çalışır; etkileşimli terminalden doğrudan çalıştırıldığında ise mevcut terminalde açılır.
+
+| Ortam | Tür | Görüntü Sunucusu | Terminal & Kısayol Desteği |
+| --- | --- | --- | --- |
+| **GNOME** | DE | Wayland / X11 | `.desktop` + `gnome-terminal` / `kgx` (GNOME Console) / `xdg-terminal-exec` |
+| **KDE Plasma** | DE | Wayland / X11 | `.desktop` + `konsole` / `xdg-terminal-exec` |
+| **XFCE** | DE | X11 / Wayland *(deneysel)* | `.desktop` + `xfce4-terminal` (`-x` ile) / `xterm` |
+| **Cinnamon** | DE | X11 / Wayland *(deneysel)* | `.desktop` + `gnome-terminal` / `tilix` / `xterm` |
+| **MATE** | DE | X11 | `.desktop` + `mate-terminal` (`-x` ile) / `xterm` |
+| **Budgie** | DE | X11 / Wayland | `.desktop` + `gnome-terminal` / `tilix` / `xfce4-terminal` / `xdg-terminal-exec` |
+| **LXQt** | DE | X11 / Wayland | `.desktop` + `xdg-terminal-exec` veya desteklenen yedek (`konsole` / `alacritty` / `xterm`) ya da doğrudan terminal |
+| **COSMIC** | DE | Wayland | `.desktop` + `xdg-terminal-exec` veya desteklenen yedek (`kitty` / `alacritty` / `wezterm` / `foot`) ya da doğrudan terminal |
+| **Hyprland** | WM | Wayland | Uygulama başlatıcı (`.desktop`) + `kitty` / `alacritty` / `wezterm` / `foot` / `xdg-terminal-exec` |
+| **Sway** | WM | Wayland | Uygulama başlatıcı (`.desktop`) + `foot` / `kitty` / `alacritty` / `wezterm` / `xdg-terminal-exec` |
+| **i3** | WM | X11 | Uygulama başlatıcı (`.desktop`) + `alacritty` / `kitty` / `urxvt` / `xterm` / `terminator` |
+| **bspwm** | WM | X11 | Uygulama başlatıcı (`.desktop`) + `alacritty` / `kitty` / `urxvt` / `xterm` / `terminator` |
+| **AwesomeWM** | WM | X11 | Uygulama başlatıcı (`.desktop`) + `alacritty` / `kitty` / `urxvt` / `xterm` / `terminator` |
+| **Openbox** | WM | X11 | `.desktop` + `xfce4-terminal` / `terminator` / `alacritty` / `urxvt` / `xterm` |
+| **River** | WM | Wayland | Uygulama başlatıcı (`.desktop`) + `foot` / `kitty` / `alacritty` / `wezterm` / `xdg-terminal-exec` |
+| **Niri** | WM | Wayland | Uygulama başlatıcı (`.desktop`) + `alacritty` / `foot` / `kitty` / `wezterm` / `xdg-terminal-exec` |
+
 ---
 
 ## Ekip ve Roller
