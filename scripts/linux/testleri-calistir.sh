@@ -43,17 +43,7 @@ if [[ ! -d "$ROOT/src/backend/node_modules" ]]; then
 fi
 
 cd "$ROOT"
-while IFS='=' read -r key value || [[ -n "$key" ]]; do
-  key="${key//$'\r'/}"
-  value="${value//$'\r'/}"
-  key="${key#"${key%%[![:space:]]*}"}"
-  key="${key%"${key##*[![:space:]]}"}"
-  [[ -z "$key" || "$key" == \#* ]] && continue
-  if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
-    value="${value:1:${#value}-2}"
-  fi
-  export "$key=$value"
-done <"$ENV_FILE"
+load_allowed_env_file "$ENV_FILE"
 
 unset DATABASE_URL
 export PGDATABASE="yg_test"

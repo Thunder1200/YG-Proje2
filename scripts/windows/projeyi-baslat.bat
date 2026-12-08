@@ -1,12 +1,19 @@
 @echo off
-setlocal EnableDelayedExpansion
+setlocal
 chcp 65001 >nul
-cd /d "%~dp0..\.."
+set "SCRIPT_DIR=%~dp0"
+cd /d "%SCRIPT_DIR%..\.."
 set "ROOT=%CD%"
 set "NON_INTERACTIVE=0"
-echo(%*| findstr /I "non-interactive" >nul
-if not errorlevel 1 set "NON_INTERACTIVE=1"
 
+:parse_args
+if "%~1"=="" goto :args_done
+if /i "%~1"=="--non-interactive" set "NON_INTERACTIVE=1"
+if /i "%~1"=="-NonInteractive" set "NON_INTERACTIVE=1"
+shift
+goto :parse_args
+
+:args_done
 if not exist "%ROOT%\src\backend\.env" (
     echo ==================================================
     echo [HATA] Islem Tamamlanamadi
@@ -31,8 +38,8 @@ if errorlevel 1 (
 )
 
 set "API_PORT=3000"
-for /f "usebackq eol=# tokens=1,* delims==" %%A in ("%ROOT%\src\backend\.env") do (
-    if /i "%%A"=="PORT" if not "%%B"=="" set "API_PORT=%%B"
+for /f "usebackq delims=" %%P in (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%..\lib\windows-ops.ps1" -Action get-port`) do (
+    set "API_PORT=%%P"
 )
 
 set "MISSING_B=0"
@@ -47,11 +54,12 @@ if not exist "%ROOT%\src\frontend\node_modules" (
     set /a TOTAL_MB+=48
 )
 
-if "!MISSING_B!"=="1" goto :ask_deps
-if "!MISSING_F!"=="1" goto :ask_deps
+if "%MISSING_B%"=="1" goto :ask_deps
+if "%MISSING_F%"=="1" goto :ask_deps
 goto :start_servers
 
 :ask_deps
+setlocal EnableDelayedExpansion
 echo ==================================================
 echo [UYARI] Eksik Proje Bagimliliklari Tespit Edildi
 echo ==================================================
@@ -61,6 +69,7 @@ echo Tahmini toplam indirme boyutu: ~!TOTAL_MB! MB
 echo.
 if "%NON_INTERACTIVE%"=="1" (
     echo [BILGI] Etkilesimsiz modda onaysiz indirme yapilmaz. Lutfen scripts\windows\kurulum.bat calistirin.
+    endlocal
     exit /b 1
 )
 set "ANS=H"
@@ -68,10 +77,12 @@ set /p "ANS=Eksik paketleri simdi indirmek ^(npm ci^) ister misiniz? [E/H] ^(var
 if /i not "!ANS!"=="E" if /i not "!ANS!"=="EVET" (
     echo [BILGI] Indirme iptal edildi. Kurulum icin istediginiz zaman scripts\windows\kurulum.bat dosyasina cift tiklayabilirsiniz.
     pause
+    endlocal
     exit /b 0
 )
+endlocal
 
-if "!MISSING_B!"=="1" (
+if "%MISSING_B%"=="1" (
     echo [HAZIRLIK] Backend bagimliliklari yukleniyor ^(npm ci^)...
     pushd "%ROOT%\src\backend"
     call npm ci --no-audit --no-fund
@@ -84,7 +95,7 @@ if "!MISSING_B!"=="1" (
     popd
 )
 
-if "!MISSING_F!"=="1" (
+if "%MISSING_F%"=="1" (
     echo [HAZIRLIK] Frontend bagimliliklari yukleniyor ^(npm ci^)...
     pushd "%ROOT%\src\frontend"
     call npm ci --no-audit --no-fund

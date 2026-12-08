@@ -349,9 +349,10 @@ export async function getTopDemandedSkills(filters = {}) {
     const roleDemandCount = Number(row.role_demand_count);
     const mustHaveCount = Number(row.must_have_count);
     const proficientCount = Number(row.proficient_student_count);
-    const roleDemandPct = totalRoles > 0 ? Math.round((roleDemandCount / totalRoles) * 100) : 0;
+    const roleDemandPct =
+      totalRoles > 0 ? Math.min(100, Math.round((roleDemandCount / totalRoles) * 100)) : 0;
     const studentCoveragePct =
-      totalStudents > 0 ? Math.round((proficientCount / totalStudents) * 100) : 0;
+      totalStudents > 0 ? Math.min(100, Math.round((proficientCount / totalStudents) * 100)) : 0;
 
     let priorityStatus = 'balanced';
     if (mustHaveCount >= 2 && studentCoveragePct < 50) {
@@ -473,10 +474,15 @@ export async function getStudentSkillGaps(filters = {}) {
   const roles = rolesRes.rows;
   const rows = matrixRes.rows;
 
-  // 1. En sık görülen yetkinlik boşlukları
+  // 1. En sık görülen yetkinlik boşlukları (yalnızca anlık görüntüdeki öğrenci/rol kümesiyle sınırlı)
+  const validStudentIds = new Set(students.map((s) => Number(s.id)));
+  const validRoleIds = new Set(roles.map((r) => Number(r.id)));
   const gapMap = new Map();
   for (const row of rows) {
     if (Number(row.gap_level) <= 0) continue;
+    const sid = Number(row.student_id);
+    const rid = Number(row.role_id);
+    if (!validStudentIds.has(sid) || !validRoleIds.has(rid)) continue;
     const key = Number(row.skill_id);
     if (!gapMap.has(key)) {
       gapMap.set(key, {
@@ -491,10 +497,10 @@ export async function getStudentSkillGaps(filters = {}) {
       });
     }
     const entry = gapMap.get(key);
-    entry.affectedStudents.add(Number(row.student_id));
-    entry.affectedRoles.add(Number(row.role_id));
+    entry.affectedStudents.add(sid);
+    entry.affectedRoles.add(rid);
     if (row.importance === 'must_have') {
-      entry.mustHaveRoles.add(Number(row.role_id));
+      entry.mustHaveRoles.add(rid);
     }
     entry.gapSum += Number(row.gap_level);
     entry.gapCount += 1;
@@ -508,7 +514,9 @@ export async function getStudentSkillGaps(filters = {}) {
       category: g.category,
       affected_student_count: g.affectedStudents.size,
       affected_student_pct:
-        totalStudents > 0 ? Math.round((g.affectedStudents.size / totalStudents) * 100) : 0,
+        totalStudents > 0
+          ? Math.min(100, Math.round((g.affectedStudents.size / totalStudents) * 100))
+          : 0,
       affected_role_count: g.affectedRoles.size,
       must_have_role_count: g.mustHaveRoles.size,
       avg_gap_level: Number((g.gapSum / g.gapCount).toFixed(2)),

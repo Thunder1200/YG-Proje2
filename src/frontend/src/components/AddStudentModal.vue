@@ -35,8 +35,13 @@ const showPassword = ref(false);
 const firstInput = ref(null);
 const modalCard = ref(null);
 let previousBodyOverflow = '';
+let scrollLocked = false;
+let openerEl = null;
+let rafId = 0;
 
 function setBodyScrollLocked(locked) {
+  if (locked === scrollLocked) return;
+  scrollLocked = locked;
   if (locked) {
     previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -67,16 +72,31 @@ watch(
   (isOpen) => {
     setBodyScrollLocked(isOpen);
     if (isOpen) {
+      openerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       reset();
-      requestAnimationFrame(() => firstInput.value?.focus());
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        firstInput.value?.focus();
+      });
+    } else {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (openerEl && openerEl.isConnected) {
+        openerEl.focus();
+      }
+      openerEl = null;
     }
-  }
+  },
+  { immediate: true }
 );
 
 function getFocusableElements() {
   if (!modalCard.value) return [];
   return [...modalCard.value.querySelectorAll(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])'
   )];
 }
 
@@ -88,7 +108,10 @@ function onKeydown(e) {
   }
   if (e.key === 'Tab') {
     const focusables = getFocusableElements();
-    if (!focusables.length) return;
+    if (!focusables.length) {
+      e.preventDefault();
+      return;
+    }
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     if (e.shiftKey && (document.activeElement === first || !modalCard.value?.contains(document.activeElement))) {
@@ -103,8 +126,13 @@ function onKeydown(e) {
 
 onMounted(() => window.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
   window.removeEventListener('keydown', onKeydown);
-  if (props.open) setBodyScrollLocked(false);
+  setBodyScrollLocked(false);
+  openerEl = null;
 });
 
 function validate() {
@@ -306,6 +334,7 @@ async function submit() {
             <button
               type="button"
               class="secondary password-toggle"
+              :disabled="saving"
               @click="showPassword = !showPassword"
             >
               {{ showPassword ? 'Gizle' : 'Göster' }}

@@ -35,6 +35,12 @@ find_terminal_emulator() {
   return 1
 }
 
+# POSIX tek tırnaklı argüman kaçışı (GLib g_shell_parse_argv ile UTF-8/Türkçe tam uyumlu)
+posix_quote() {
+  local s="$1"
+  printf "'%s'" "${s//\'/\'\\\'\'}"
+}
+
 if [[ "${1:-}" == "--check" || "${1:-}" == "--dry-run" ]]; then
   TERM_BIN="$(find_terminal_emulator || true)"
   if [[ -n "$TERM_BIN" ]]; then
@@ -67,7 +73,7 @@ fi
 
 # Eğer zaten etkileşimli bir terminaldeysek doğrudan çalıştır
 if [[ -t 0 && -t 1 && -z "${YG_FORCE_NEW_TERMINAL:-}" ]]; then
-  exec bash "$TARGET_SCRIPT" "$@"
+  exec bash "$TARGET_SCRIPT" ${1+"$@"}
 fi
 
 TERM_BIN="$(find_terminal_emulator || true)"
@@ -80,37 +86,47 @@ if [[ -z "$TERM_BIN" ]]; then
 fi
 
 # Komutu güvenli biçimde sarmala ve bitişte kullanıcı pencereyi okuyabilsin diye bekle
-RUNNER_CMD='bash "$1" "${@:2}"; code=$?; echo ""; echo "İşlem tamamlandı (çıkış kodu: $code). Kapatmak için Enter tuşuna basın..."; read -r _ || true; exit $code'
+RUNNER_CMD='bash "$1" ${2+"${@:2}"}; code=$?; echo ""; echo "İşlem tamamlandı (çıkış kodu: $code). Kapatmak için Enter tuşuna basın..."; read -r _ || true; exit $code'
 
 case "$TERM_BIN" in
   xdg-terminal-exec)
-    exec xdg-terminal-exec bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec xdg-terminal-exec bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   gnome-terminal)
-    exec gnome-terminal -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec gnome-terminal -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   kgx)
-    exec kgx -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec kgx -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   konsole)
-    exec konsole -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec konsole -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   kitty)
-    exec kitty bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec kitty bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   alacritty)
-    exec alacritty -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec alacritty -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   wezterm)
-    exec wezterm start -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec wezterm start -- bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   foot)
-    exec foot bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec foot bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
-  xfce4-terminal|mate-terminal|tilix|terminator|urxvt|xterm)
-    exec "$TERM_BIN" -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+  xfce4-terminal|mate-terminal|terminator)
+    exec "$TERM_BIN" -x bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
+    ;;
+  tilix)
+    SINGLE_CMD="bash -c $(posix_quote "$RUNNER_CMD") _ $(posix_quote "$TARGET_SCRIPT")"
+    for arg in ${1+"$@"}; do
+      SINGLE_CMD+=" $(posix_quote "$arg")"
+    done
+    exec tilix -e "$SINGLE_CMD"
+    ;;
+  urxvt|xterm)
+    exec "$TERM_BIN" -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
   *)
-    exec "$TERM_BIN" -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" "$@"
+    exec "$TERM_BIN" -e bash -c "$RUNNER_CMD" _ "$TARGET_SCRIPT" ${1+"$@"}
     ;;
 esac

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '../api.js';
 import { authState, currentRole } from '../auth.js';
@@ -51,9 +51,15 @@ function applyQueryAndAnalyze() {
   }
 }
 
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
+
 onMounted(async () => {
   try {
     const o = (await api.get('/api/reports/options')).data;
+    if (!isMounted) return;
     students.value = o.students;
     roles.value = o.roles;
     sectors.value = o.sectors;
@@ -65,6 +71,7 @@ onMounted(async () => {
     }
     applyQueryAndAnalyze();
   } catch (e) {
+    if (!isMounted) return;
     notifyError(e);
   }
 });

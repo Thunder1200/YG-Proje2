@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/scripts/lib/common.sh"
 
 INCLUDE_DESKTOP=0
-for arg in "$@"; do
+for arg in ${1+"$@"}; do
   case "$arg" in
     --desktop) INCLUDE_DESKTOP=1 ;;
     --dry-run) DRY_RUN=1 ;;
@@ -35,20 +35,50 @@ ENTRIES=(
   "yg-proje2-kaldir|YG-Proje2: Kaldır (Uninstall)|Kurulum dosyalarını güvenle temizler|kaldir.sh"
 )
 
+# FreeDesktop Desktop Entry Spec kaçışı (Path/Icon ve tırnaklı Exec argümanları)
+escape_desktop_str() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  printf '%s' "$s"
+}
+
+escape_desktop_exec_arg() {
+  local s="$1"
+  s="${s//\\/\\\\\\\\}"
+  s="${s//\"/\\\\\"}"
+  s="${s//\`/\\\\\`}"
+  s="${s//\$/\\\\\$}"
+  s="${s//%/%%}"
+  printf '%s' "$s"
+}
+
+if [[ "$ROOT" == *$'\n'* || "$ROOT" == *$'\r'* ]]; then
+  print_human_error \
+    "Proje yolu geçersiz satır sonu karakteri içeriyor." \
+    "FreeDesktop .desktop kısayolları satır sonu içeren klasör yollarını desteklemez." \
+    "Proje klasörünü standart bir dizine taşıyıp tekrar deneyin."
+  exit 1
+fi
+
 write_desktop_file() {
   local target_file="$1"
   local name="$2"
   local comment="$3"
   local script_file="$4"
+  local esc_term esc_script esc_root esc_icon
+  esc_term="$(escape_desktop_exec_arg "$TERM_WRAPPER")"
+  esc_script="$(escape_desktop_exec_arg "$ROOT/scripts/linux/$script_file")"
+  esc_root="$(escape_desktop_str "$ROOT")"
+  esc_icon="$(escape_desktop_str "$ICON_PATH")"
   cat >"$target_file" <<EOF
 [Desktop Entry]
 Type=Application
 Version=1.0
 Name=$name
 Comment=$comment
-Exec=bash "$TERM_WRAPPER" "$ROOT/scripts/linux/$script_file"
-Path=$ROOT
-Icon=$ICON_PATH
+Exec=bash "$esc_term" "$esc_script"
+Path=$esc_root
+Icon=$esc_icon
 Terminal=false
 Categories=Development;Education;
 EOF

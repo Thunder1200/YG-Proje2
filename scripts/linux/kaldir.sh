@@ -137,6 +137,7 @@ if [[ "$MODE" == "clean" ]]; then
     exit 0
   fi
 
+  LOGS_DELETED=0
   idx=0
   while [[ "$idx" -lt "${#ITEM_PATHS[@]}" ]]; do
     p="${ITEM_PATHS[$idx]}"
@@ -144,7 +145,14 @@ if [[ "$MODE" == "clean" ]]; then
     if [[ -e "$full" ]]; then
       if assert_safe_delete_path "$full"; then
         rm -rf "$full"
-        log_ok "Silindi: $p"
+        if [[ "$full" == "$ROOT/logs" || "$full" == "$ROOT/logs/last-run.log" ]]; then
+          LOGS_DELETED=1
+          printf '%s[TAMAM]%s Silindi: %s\n' "$C_GREEN" "$C_RESET" "$p"
+        elif [[ "$LOGS_DELETED" -eq 1 ]]; then
+          printf '%s[TAMAM]%s Silindi: %s\n' "$C_GREEN" "$C_RESET" "$p"
+        else
+          log_ok "Silindi: $p"
+        fi
       else
         log_warn "Güvenlik koruması nedeniyle atlandı: $p"
       fi
@@ -155,11 +163,16 @@ if [[ "$MODE" == "clean" ]]; then
   if [[ -f "$MANIFEST_FILE" ]] && assert_safe_delete_path "$MANIFEST_FILE"; then
     rm -f "$MANIFEST_FILE"
   fi
-  log_ok "Temizleme tamamlandı."
+  if [[ "$LOGS_DELETED" -eq 1 ]]; then
+    printf '%s[TAMAM]%s Temizleme tamamlandı.\n' "$C_GREEN" "$C_RESET"
+  else
+    log_ok "Temizleme tamamlandı."
+  fi
   exit 0
 fi
 
 if [[ "$MODE" == "select" ]]; then
+  LOGS_DELETED=0
   idx=0
   while [[ "$idx" -lt "${#ITEM_PATHS[@]}" ]]; do
     p="${ITEM_PATHS[$idx]}"
@@ -170,14 +183,25 @@ if [[ "$MODE" == "select" ]]; then
       elif confirm_yn "Silinsin mi? $p (${ITEM_DESCS[$idx]})"; then
         rm -rf "$full"
         manifest_remove_path "$p"
-        log_ok "Silindi: $p"
+        if [[ "$full" == "$ROOT/logs" || "$full" == "$ROOT/logs/last-run.log" ]]; then
+          LOGS_DELETED=1
+          printf '%s[TAMAM]%s Silindi: %s\n' "$C_GREEN" "$C_RESET" "$p"
+        elif [[ "$LOGS_DELETED" -eq 1 ]]; then
+          printf '%s[TAMAM]%s Silindi: %s\n' "$C_GREEN" "$C_RESET" "$p"
+        else
+          log_ok "Silindi: $p"
+        fi
       else
         log_info "Korundu: $p"
       fi
     fi
     idx=$((idx + 1))
   done
-  log_ok "Seçimli temizleme tamamlandı."
+  if [[ "$LOGS_DELETED" -eq 1 ]]; then
+    printf '%s[TAMAM]%s Seçimli temizleme tamamlandı.\n' "$C_GREEN" "$C_RESET"
+  else
+    log_ok "Seçimli temizleme tamamlandı."
+  fi
   exit 0
 fi
 

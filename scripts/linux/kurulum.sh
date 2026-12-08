@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
-for arg in "$@"; do
+for arg in ${1+"$@"}; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     --non-interactive) NON_INTERACTIVE=1 ;;
@@ -215,6 +215,7 @@ while [[ "$idx" -lt "${#MISSING_IDS[@]}" ]]; do
           "PostgreSQL 13+ kurulumunu tamamlayıp servisi başlattıktan sonra ./scripts/linux/kurulum.sh dosyasını tekrar çalıştırın."
         exit 1
       fi
+      ensure_runtime_paths
       ;;
     backend-deps)
       register_rollback "$ROOT/src/backend/node_modules"

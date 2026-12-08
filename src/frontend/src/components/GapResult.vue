@@ -12,11 +12,21 @@ import {
 } from '../lib.js';
 
 const props = defineProps({ result: { type: Object, required: true } });
-const hasRequirements = computed(() => props.result.summary.total_required > 0);
-const below = computed(() => props.result.missing_skills.filter((r) => r.status === 'below_target'));
-const missing = computed(() => props.result.missing_skills.filter((r) => r.status === 'missing'));
-const readinessTone = computed(() => scoreTone(props.result.summary.readiness_score_pct));
-const coverKey = computed(() => props.result.target.sector_id || props.result.target.id);
+
+function clampPct(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
+
+const matchedList = computed(() => (Array.isArray(props.result?.matched_skills) ? props.result.matched_skills : []));
+const missingList = computed(() => (Array.isArray(props.result?.missing_skills) ? props.result.missing_skills : []));
+const readinessPct = computed(() => clampPct(props.result?.summary?.readiness_score_pct));
+const hasRequirements = computed(() => Number(props.result?.summary?.total_required || 0) > 0);
+const below = computed(() => missingList.value.filter((r) => r.status === 'below_target'));
+const missing = computed(() => missingList.value.filter((r) => r.status === 'missing'));
+const readinessTone = computed(() => scoreTone(readinessPct.value));
+const coverKey = computed(() => props.result?.target?.sector_id || props.result?.target?.id);
 </script>
 
 <template>
@@ -46,11 +56,11 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
     <div class="grid3">
       <div class="kpi-box">
         <div class="stat">
-          {{ hasRequirements ? `%${result.summary.readiness_score_pct}` : '—' }}
+          {{ hasRequirements ? `%${readinessPct}` : '—' }}
           <small>{{ hasRequirements ? 'Hazırlık Skoru' : 'Yetkinlik Tanımlı Değil' }}</small>
         </div>
         <div v-if="hasRequirements" class="bar">
-          <span :class="readinessTone" :style="{ width: result.summary.readiness_score_pct + '%' }"></span>
+          <span :class="readinessTone" :style="{ width: readinessPct + '%' }"></span>
         </div>
       </div>
       <div class="kpi-box">
@@ -81,8 +91,8 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
     </div>
 
     <template v-else>
-      <h4 class="section-title"><span class="dot ok"></span>Eşleşen Yetkinlikler ({{ result.matched_skills.length }})</h4>
-      <div v-if="result.matched_skills.length" class="table-wrap">
+      <h4 class="section-title"><span class="dot ok"></span>Eşleşen Yetkinlikler ({{ matchedList.length }})</h4>
+      <div v-if="matchedList.length" class="table-wrap">
         <table>
           <thead>
             <tr>
@@ -94,7 +104,7 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in result.matched_skills" :key="r.skill_id">
+            <tr v-for="r in matchedList" :key="r.skill_id">
               <td>
                 <div class="cell-title">{{ r.skill_name }}</div>
                 <div v-if="r.acquired_via || r.demanded_by_role_count" class="cell-sub">
@@ -107,7 +117,7 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
               <td class="center"><span :class="['badge', r.importance === 'must_have' ? 'warn' : 'neutral']">{{ label(IMPORTANCE, r.importance) }}</span></td>
               <td>
                 <div class="level-meter">
-                  <span class="level-track"><span class="level-fill ok" :style="{ width: (r.current_level * 20) + '%' }"></span></span>
+                  <span class="level-track"><span class="level-fill ok" :style="{ width: clampPct(r.current_level * 20) + '%' }"></span></span>
                   <span>{{ r.current_level }} / 5</span>
                 </div>
               </td>
@@ -148,7 +158,7 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
               <td class="center"><span :class="['badge', r.importance === 'must_have' ? 'warn' : 'neutral']">{{ label(IMPORTANCE, r.importance) }}</span></td>
               <td>
                 <div class="level-meter">
-                  <span class="level-track"><span class="level-fill warn" :style="{ width: (r.current_level * 20) + '%' }"></span></span>
+                  <span class="level-track"><span class="level-fill warn" :style="{ width: clampPct(r.current_level * 20) + '%' }"></span></span>
                   <span>{{ r.current_level }} / 5</span>
                 </div>
               </td>
@@ -184,7 +194,7 @@ const coverKey = computed(() => props.result.target.sector_id || props.result.ta
               <td class="center"><span :class="['badge', r.importance === 'must_have' ? 'bad' : 'neutral']">{{ label(IMPORTANCE, r.importance) }}</span></td>
               <td>
                 <div class="level-meter">
-                  <span class="level-track"><span class="level-fill bad" :style="{ width: (r.required_level * 20) + '%' }"></span></span>
+                  <span class="level-track"><span class="level-fill bad" :style="{ width: clampPct(r.required_level * 20) + '%' }"></span></span>
                   <span>{{ r.required_level }} / 5</span>
                 </div>
               </td>

@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
-for arg in "$@"; do
+for arg in ${1+"$@"}; do
   case "$arg" in
     --non-interactive) NON_INTERACTIVE=1 ;;
   esac
@@ -80,7 +80,7 @@ fi
 
 # 4. .env kontrolü
 ENV_FILE="$ROOT/src/backend/.env"
-API_PORT="$(read_env_value "PORT" "3000")"
+API_PORT="$(read_api_port)"
 if [[ -f "$ENV_FILE" ]]; then
   ENV_DB_URL="$(read_env_value "DATABASE_URL" "")"
   ENV_PG_PASS="$(read_env_value "PGPASSWORD" "")"

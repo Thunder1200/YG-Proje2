@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createStudent, findIdentifierConflicts } from '../repositories/userRepository.js';
+import { createStudentAtomic } from '../repositories/userRepository.js';
 import { HttpError, parseOptionalText, requireText } from '../middleware/errorHandler.js';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { hashPasswordAsync } from '../utils/auth.js';
@@ -31,7 +31,8 @@ const CONFLICTS = {
 function sendConflict(res, field) {
   const { constraint, message } = CONFLICTS[field];
   const body = { error: message, field };
-  if (process.env.NODE_ENV !== 'production') {
+  const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+  if (nodeEnv !== 'production' && nodeEnv !== 'prod' && nodeEnv !== 'staging') {
     body.constraint = constraint;
   }
   return res.status(409).json(body);
@@ -86,29 +87,26 @@ router.post('/', async (req, res, next) => {
     const cleanDepartment = parseOptionalText(body.department, 'department', 120);
     const gradeLevel = parseGradeLevel(body.grade_level);
 
-    const conflicts = await findIdentifierConflicts({
-      email: cleanEmail,
-      student_number: cleanStudentNumber,
-      username: cleanUsername,
-    });
-    const conflictField = Object.keys(CONFLICTS).find((f) => conflicts.includes(f));
-    if (conflictField) {
-      return sendConflict(res, conflictField);
-    }
+    // Parola özetini transaction açmadan önce hesapla ki DB kilit süresi en azda kalsın
+    const passwordHash = await hashPasswordAsync(cleanPassword);
 
     let created;
     try {
-      created = await createStudent({
+      const result = await createStudentAtomic({
         full_name: cleanFullName,
         email: cleanEmail,
         student_number: cleanStudentNumber,
         username: cleanUsername,
-        password_hash: await hashPasswordAsync(cleanPassword),
+        password_hash: passwordHash,
         department: cleanDepartment,
         grade_level: gradeLevel,
       });
+      if (result.conflicts.length > 0) {
+        const conflictField = Object.keys(CONFLICTS).find((f) => result.conflicts.includes(f));
+        return sendConflict(res, conflictField || result.conflicts[0]);
+      }
+      created = result.student;
     } catch (err) {
-      // Ön kontrol ile ekleme arasında aynı değer başka bir istekle eklenmişse (yarış durumu).
       if (err?.code === '23505') {
         const field = Object.keys(CONFLICTS).find((f) => String(err.constraint || '').includes(f));
         if (field) return sendConflict(res, field);

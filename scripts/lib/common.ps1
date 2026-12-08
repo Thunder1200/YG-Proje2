@@ -1,5 +1,5 @@
 # YG-Proje2 - Ortak Windows PowerShell Yardimci Kutuphanesi (PowerShell 5.1+ / 7+)
-# Sabit yol icermez; gizlilik korumali log, ilerleme cubugu, onay ve yol koruma saglar.
+# Sabit yol icermez; gizlilik korumali log, ilerleme cubugu, onay ve yol/junction koruma saglar.
 
 Set-StrictMode -Version Latest
 
@@ -8,6 +8,10 @@ $script:LogDir = Join-Path $script:RepoRoot 'logs'
 $script:LogFile = Join-Path $script:LogDir 'last-run.log'
 $script:ManifestFile = Join-Path $script:RepoRoot '.install-manifest.json'
 $script:RollbackItems = New-Object System.Collections.Generic.List[string]
+$script:AllowedEnvKeys = @(
+    'PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE',
+    'DATABASE_URL', 'PORT', 'JWT_SECRET', 'NODE_ENV', 'CORS_ORIGIN'
+)
 
 function Get-RepoRoot {
     return $script:RepoRoot
@@ -25,6 +29,7 @@ function Read-EnvMap {
         $idx = $line.IndexOf('=')
         if ($idx -lt 1) { continue }
         $k = $line.Substring(0, $idx).Trim()
+        if ($script:AllowedEnvKeys -notcontains $k) { continue }
         $v = $line.Substring($idx + 1).Trim()
         if (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'"))) {
             if ($v.Length -ge 2) { $v = $v.Substring(1, $v.Length - 2) }
@@ -34,6 +39,15 @@ function Read-EnvMap {
     return $map
 }
 
+function Get-ApiPort {
+    $envMap = Read-EnvMap
+    if ($envMap.ContainsKey('PORT') -and $envMap['PORT'] -match '^\d+$') {
+        $p = [int]$envMap['PORT']
+        if ($p -ge 1 -and $p -le 65535) { return $p }
+    }
+    return 3000
+}
+
 function Protect-LogText {
     param([AllowEmptyString()][string]$Text = '')
     if ([string]::IsNullOrEmpty($Text)) { return '' }
@@ -41,8 +55,10 @@ function Protect-LogText {
     $out = $Text
     $envMap = Read-EnvMap
     $secrets = @()
+    if ($env:DATABASE_URL) { $secrets += $env:DATABASE_URL }
     if ($env:PGPASSWORD) { $secrets += $env:PGPASSWORD }
     if ($env:JWT_SECRET) { $secrets += $env:JWT_SECRET }
+    if ($envMap.ContainsKey('DATABASE_URL') -and $envMap['DATABASE_URL']) { $secrets += $envMap['DATABASE_URL'] }
     if ($envMap.ContainsKey('PGPASSWORD') -and $envMap['PGPASSWORD']) { $secrets += $envMap['PGPASSWORD'] }
     if ($envMap.ContainsKey('JWT_SECRET') -and $envMap['JWT_SECRET']) { $secrets += $envMap['JWT_SECRET'] }
 
@@ -53,8 +69,8 @@ function Protect-LogText {
     }
 
     if ($env:USERPROFILE -and $env:USERPROFILE.Length -ge 3) {
-        $out = $out.Replace($env:USERPROFILE, '<HOME>')
-        $out = $out.Replace($env:USERPROFILE.Replace('\', '/'), '<HOME>')
+        $out = [regex]::Replace($out, [regex]::Escape($env:USERPROFILE), '<HOME>', 'IgnoreCase')
+        $out = [regex]::Replace($out, [regex]::Escape($env:USERPROFILE.Replace('\', '/')), '<HOME>', 'IgnoreCase')
     }
     if ($env:COMPUTERNAME -and $env:COMPUTERNAME.Length -ge 2) {
         $out = [regex]::Replace($out, [regex]::Escape($env:COMPUTERNAME), '<HOST>', 'IgnoreCase')
@@ -67,6 +83,8 @@ function Protect-LogText {
     $out = [regex]::Replace($out, '[A-Za-z]:/Users/[^/\s"''`]+', '<HOME>')
     $out = [regex]::Replace($out, '/Users/[^/\s"''`]+', '<HOME>')
     $out = [regex]::Replace($out, '/home/[^/\s"''`]+', '<HOME>')
+    $out = [regex]::Replace($out, '(?i)(PGPASSWORD|JWT_SECRET|DATABASE_URL)\s*=\s*"[^"]*"', '$1=[REDACTED]')
+    $out = [regex]::Replace($out, "(?i)(PGPASSWORD|JWT_SECRET|DATABASE_URL)\s*=\s*'[^']*'", '$1=[REDACTED]')
     $out = [regex]::Replace($out, '(?i)(PGPASSWORD|JWT_SECRET|DATABASE_URL)\s*=\s*\S+', '$1=[REDACTED]')
     $out = [regex]::Replace($out, '(?i)(postgres(?:ql)?://[^:@/\s]+:)[^@/\s]+@', '$1[REDACTED]@')
     return $out
@@ -168,6 +186,21 @@ function Read-ConfirmYN {
     return ($trimmed -in @('e', 'evet', 'y', 'yes'))
 }
 
+function Update-SessionPath {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @()
+    if ($machinePath) { $parts += $machinePath }
+    if ($userPath) { $parts += $userPath }
+    if ($env:ProgramFiles) {
+        $nodeDir = Join-Path $env:ProgramFiles 'nodejs'
+        if (Test-Path -LiteralPath $nodeDir) { $parts += $nodeDir }
+    }
+    if ($parts.Count -gt 0) {
+        $env:PATH = ($parts -join ';')
+    }
+}
+
 function Find-PsqlExe {
     $cmd = Get-Command psql -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -188,16 +221,49 @@ function Find-PsqlExe {
     return $null
 }
 
+function Test-NoReparsePointUnderBase {
+    param(
+        [string]$BaseFull,
+        [string]$TargetFull
+    )
+    $cur = $TargetFull.TrimEnd('\', '/')
+    $baseClean = $BaseFull.TrimEnd('\', '/')
+    while (-not [string]::IsNullOrEmpty($cur)) {
+        if (Test-Path -LiteralPath $cur) {
+            try {
+                $attrs = [System.IO.File]::GetAttributes($cur)
+                if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    return $false
+                }
+            } catch {
+                return $false
+            }
+        }
+        if ($cur -ieq $baseClean) { break }
+        $parent = [System.IO.Path]::GetDirectoryName($cur)
+        if ([string]::IsNullOrEmpty($parent) -or ($parent -ieq $cur)) { break }
+        $cur = $parent
+    }
+    return $true
+}
+
 function Assert-SafeDeletePath {
     param([string]$TargetPath)
     if ([string]::IsNullOrWhiteSpace($TargetPath)) { return $false }
-    $full = if ([System.IO.Path]::IsPathRooted($TargetPath)) {
-        [System.IO.Path]::GetFullPath($TargetPath)
-    } else {
-        [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $TargetPath))
+
+    try {
+        $raw = $TargetPath.Trim().TrimEnd('\', '/')
+        $full = if ([System.IO.Path]::IsPathRooted($raw)) {
+            [System.IO.Path]::GetFullPath($raw)
+        } else {
+            [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $raw))
+        }
+        $full = $full.TrimEnd('\', '/')
+        $rootFull = [System.IO.Path]::GetFullPath($script:RepoRoot).TrimEnd('\', '/')
+    } catch {
+        return $false
     }
 
-    $rootFull = [System.IO.Path]::GetFullPath($script:RepoRoot)
     if ($full -ieq $rootFull) { return $false }
 
     $allowed = @(
@@ -212,10 +278,16 @@ function Assert-SafeDeletePath {
         [System.IO.Path]::GetFullPath((Join-Path $rootFull 'temp'))
     )
 
+    $matched = $false
     foreach ($a in $allowed) {
-        if ($full -ieq $a) { return $true }
+        if ($full -ieq $a.TrimEnd('\', '/')) {
+            $matched = $true
+            break
+        }
     }
-    return $false
+    if (-not $matched) { return $false }
+
+    return (Test-NoReparsePointUnderBase -BaseFull $rootFull -TargetFull $full)
 }
 
 function Register-RollbackPath {
@@ -289,6 +361,19 @@ function Add-InstallManifestItem {
             description = $Description
             createdAt   = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
         })
+    }
+    $m.items = @($list.ToArray())
+    Save-InstallManifest $m
+}
+
+function Remove-InstallManifestItem {
+    param([string]$RelPath)
+    if (-not (Test-Path -LiteralPath $script:ManifestFile)) { return }
+    $m = Get-InstallManifest
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($it in @($m.items)) {
+        if ($null -eq $it) { continue }
+        if ($it.path -ne $RelPath) { [void]$list.Add($it) }
     }
     $m.items = @($list.ToArray())
     Save-InstallManifest $m

@@ -1,41 +1,25 @@
-# YG-Proje2 - Windows Yasam Dongusu Yoneticisi (Kurulum / Guncelleme / Saglik Kontrolu / Kaldirma)
+# YG-Proje2 - Windows Yasam Dongusu Yoneticisi
+# Desteklenen islemler: install | update | doctor | uninstall | stop | reset-db | test | get-port
 # .bat baslaticilari tarafindan "-NoProfile -ExecutionPolicy Bypass" ile cagirilir.
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('install', 'update', 'doctor', 'uninstall')]
+    [ValidateSet('install', 'update', 'doctor', 'uninstall', 'stop', 'reset-db', 'test', 'get-port')]
     [string]$Action,
 
     [switch]$DryRun,
     [switch]$NonInteractive,
     [ValidateSet('', 'clean', 'select', 'dry-run')]
-    [string]$Mode = '',
-
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$ExtraArgs = @()
+    [string]$Mode = ''
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# UTF-8 konsol ciktisi (Turkce karakterler icin)
 try {
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 } catch {}
-
-# .bat uzerinden gelen --dry-run / --non-interactive bayraklarini da destekle
-foreach ($arg in @($ExtraArgs)) {
-    if ($null -eq $arg) { continue }
-    switch ($arg.ToLowerInvariant()) {
-        '--dry-run'         { $DryRun = $true }
-        '-dryrun'           { $DryRun = $true }
-        '--non-interactive' { $NonInteractive = $true }
-        '-noninteractive'   { $NonInteractive = $true }
-        '--clean'           { $Mode = 'clean' }
-        '--select'          { $Mode = 'select' }
-    }
-}
 
 . (Join-Path $PSScriptRoot 'common.ps1')
 
@@ -64,6 +48,206 @@ function Get-NodeMajorVersion {
     }
 }
 
+function Invoke-Stop {
+    $apiPort = Get-ApiPort
+    Write-Host "Backend ($apiPort) ve Frontend (5173) sunuculari kapatiliyor..."
+
+    $listeningPids = New-Object System.Collections.Generic.HashSet[int]
+    foreach ($port in @($apiPort, 5173)) {
+        try {
+            $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+            foreach ($c in @($conns)) {
+                if ($c -and $c.OwningProcess -gt 0) { [void]$listeningPids.Add([int]$c.OwningProcess) }
+            }
+        } catch {
+            $lines = netstat -ano 2>$null | Select-String -Pattern ":$port\s+.*LISTENING\s+(\d+)"
+            foreach ($m in @($lines)) {
+                $pidVal = [int]$m.Matches[0].Groups[1].Value
+                if ($pidVal -gt 0) { [void]$listeningPids.Add($pidVal) }
+            }
+        }
+    }
+
+    $stopped = 0
+    $rootLower = $RepoRoot.ToLowerInvariant()
+    foreach ($targetPid in $listeningPids) {
+        if ($targetPid -eq $PID) { continue }
+        $proc = $null
+        try {
+            $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $targetPid" -ErrorAction SilentlyContinue
+        } catch {}
+        if (-not $proc) { continue }
+        if ($proc.Name -ine 'node.exe') { continue }
+
+        $cmd = if ($proc.CommandLine) { $proc.CommandLine.ToLowerInvariant() } else { '' }
+        # Yalnizca bu projeye ait node sureclerini sonlandir (baska projelere dokunma)
+        $isProjectProc = $cmd.Contains($rootLower) -or
+                         $cmd.Contains('yg-proje2') -or
+                         $cmd.Contains('src\backend\server.js') -or
+                         $cmd.Contains('src/backend/server.js') -or
+                         $cmd.Contains('src\frontend\node_modules\vite')
+        if (-not $isProjectProc) { continue }
+
+        $prevEap = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & taskkill /F /T /PID $targetPid >$null 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host " - node.exe sureci (PID $targetPid) durduruldu."
+                $stopped++
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+    }
+
+    if ($stopped -gt 0) {
+        Write-Host "Tamamlandi! Toplam $stopped sunucu sureci durduruldu."
+    } else {
+        Write-Host "Port $apiPort ve 5173 uzerinde calisan proje sunucusu bulunamadi."
+    }
+    return 0
+}
+
+function Invoke-ResetDb {
+    Initialize-RunLog -ScriptName 'veritabanini-sifirla.bat'
+    $envPath = Join-Path $RepoRoot 'src\backend\.env'
+    if (-not (Test-Path -LiteralPath $envPath)) {
+        Write-HumanError `
+            -What 'src\backend\.env dosyasi bulunamadi.' `
+            -Why 'Veritabani baglanti ayarlari henuz olusturulmamis.' `
+            -Action 'scripts\windows\kurulum.bat dosyasina cift tiklayip .env ayarini tamamlayin.'
+        return 1
+    }
+
+    $psqlPath = Find-PsqlExe
+    if (-not $psqlPath) {
+        Write-HumanError `
+            -What 'psql.exe bulunamadi.' `
+            -Why 'PostgreSQL 13-19 kurulu degil veya PATH icinde tanimli degil.' `
+            -Action 'scripts\windows\kurulum.bat dosyasini calistirip PostgreSQL kurun ve tekrar deneyin.'
+        return 1
+    }
+
+    $envMap = Read-EnvMap
+    $pgHost = if ($envMap.ContainsKey('PGHOST') -and $envMap['PGHOST']) { $envMap['PGHOST'] } else { 'localhost' }
+    $pgPort = if ($envMap.ContainsKey('PGPORT') -and $envMap['PGPORT']) { $envMap['PGPORT'] } else { '5432' }
+    $pgUser = if ($envMap.ContainsKey('PGUSER') -and $envMap['PGUSER']) { $envMap['PGUSER'] } else { 'postgres' }
+
+    $oldPass = $env:PGPASSWORD
+    $oldEnc = $env:PGCLIENTENCODING
+    $prevEap = $ErrorActionPreference
+    Push-Location $RepoRoot
+    try {
+        $ErrorActionPreference = 'Continue'
+        if ($envMap.ContainsKey('PGPASSWORD')) { $env:PGPASSWORD = $envMap['PGPASSWORD'] }
+        $env:PGCLIENTENCODING = 'UTF8'
+
+        Write-Host '=================================================='
+        Write-Host ' Veritabanlari Sifirlaniyor (yg_proje2 ve yg_test)'
+        Write-Host '=================================================='
+
+        foreach ($db in @('yg_proje2', 'yg_test')) {
+            Write-Host ''
+            Write-StatusInfo "[$db] Olusturuluyor ve schema.sql + seed.sql yukleniyor..."
+            & $psqlPath -U $pgUser -h $pgHost -p $pgPort -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $db WITH (FORCE);"
+            if ($LASTEXITCODE -ne 0) { throw "DROP DATABASE $db basarisiz oldu." }
+            & $psqlPath -U $pgUser -h $pgHost -p $pgPort -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db;"
+            if ($LASTEXITCODE -ne 0) { throw "CREATE DATABASE $db basarisiz oldu." }
+            & $psqlPath -U $pgUser -h $pgHost -p $pgPort -d $db -v ON_ERROR_STOP=1 -f 'src\db\schema.sql'
+            if ($LASTEXITCODE -ne 0) { throw "$db schema.sql yukleme basarisiz oldu." }
+            & $psqlPath -U $pgUser -h $pgHost -p $pgPort -d $db -v ON_ERROR_STOP=1 -f 'src\db\seed.sql'
+            if ($LASTEXITCODE -ne 0) { throw "$db seed.sql yukleme basarisiz oldu." }
+        }
+
+        Write-Host ''
+        Write-StatusOk 'yg_proje2 ve yg_test tertemiz sifirlandi!'
+        return 0
+    } catch {
+        Write-HumanError `
+            -What 'Veritabani sifirlama sirasinda bir hata olustu.' `
+            -Why "$($_.Exception.Message)" `
+            -Action 'scripts\windows\saglik-kontrolu.bat dosyasini calistirip PostgreSQL baglantisini kontrol edin.'
+        return 1
+    } finally {
+        $ErrorActionPreference = $prevEap
+        $env:PGPASSWORD = $oldPass
+        $env:PGCLIENTENCODING = $oldEnc
+        Pop-Location
+    }
+}
+
+function Invoke-Tests {
+    Initialize-RunLog -ScriptName 'testleri-calistir.bat'
+    $envPath = Join-Path $RepoRoot 'src\backend\.env'
+    if (-not (Test-Path -LiteralPath $envPath)) {
+        Write-HumanError `
+            -What 'src\backend\.env dosyasi bulunamadi.' `
+            -Why 'Testlerin veritabanina baglanabilmesi icin .env ayari gerekir.' `
+            -Action 'scripts\windows\kurulum.bat dosyasini calistirip .env ayarini olusturun.'
+        return 1
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'src\backend\node_modules'))) {
+        Write-HumanError `
+            -What 'Backend bagimliliklari (src\backend\node_modules) eksik.' `
+            -Why 'Testleri calistirmak icin gereken paketler henuz kurulmamis.' `
+            -Action 'scripts\windows\kurulum.bat dosyasini calistirip onayli kurulumu tamamlayin.'
+        return 1
+    }
+
+    $envMap = Read-EnvMap
+    $savedEnv = @{}
+    foreach ($k in @('PGHOST', 'PGPORT', 'PGUSER', 'PGPASSWORD', 'PGDATABASE', 'DATABASE_URL', 'JWT_SECRET', 'PORT')) {
+        $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process')
+    }
+
+    $prevEap = $ErrorActionPreference
+    Push-Location $RepoRoot
+    try {
+        $ErrorActionPreference = 'Continue'
+        foreach ($k in $envMap.Keys) {
+            [Environment]::SetEnvironmentVariable($k, $envMap[$k], 'Process')
+        }
+        [Environment]::SetEnvironmentVariable('DATABASE_URL', $null, 'Process')
+        [Environment]::SetEnvironmentVariable('PGDATABASE', 'yg_test', 'Process')
+
+        $failed = 0
+        Write-Host '=================================================='
+        Write-Host ' 1) Veri Butunlugu Testleri (100 Test)'
+        Write-Host '=================================================='
+        & node 'src\tests\integrity.test.mjs'
+        if ($LASTEXITCODE -ne 0) { $failed = 1 }
+
+        Write-Host ''
+        Write-Host '=================================================='
+        Write-Host ' 2) SQL Injection ve Guvenlik Testleri (103 Test)'
+        Write-Host '=================================================='
+        & node 'src\tests\sql-injection.test.mjs'
+        if ($LASTEXITCODE -ne 0) { $failed = 1 }
+
+        Write-Host ''
+        Write-Host '=================================================='
+        Write-Host ' 3) Uctan Uca Entegrasyon Testleri (10 Senaryo)'
+        Write-Host '=================================================='
+        & node 'src\tests\integration.test.mjs'
+        if ($LASTEXITCODE -ne 0) { $failed = 1 }
+
+        Write-Host ''
+        if ($failed -eq 0) {
+            Write-StatusOk 'Tum test paketleri eksiksiz gecti! (213 / 213)'
+        } else {
+            Write-StatusWarn 'Bir veya daha fazla test paketi basarisiz oldu!'
+        }
+        return $failed
+    } finally {
+        $ErrorActionPreference = $prevEap
+        foreach ($k in $savedEnv.Keys) {
+            [Environment]::SetEnvironmentVariable($k, $savedEnv[$k], 'Process')
+        }
+        Pop-Location
+    }
+}
+
 function Invoke-Doctor {
     Initialize-RunLog -ScriptName 'saglik-kontrolu.bat'
     Write-Host '=================================================='
@@ -74,7 +258,6 @@ function Invoke-Doctor {
     $errors = 0
     $warnings = 0
 
-    # 1. Node.js kontrolu
     $nodeMajor = Get-NodeMajorVersion
     if ($nodeMajor -ge 18) {
         $nodeVer = (& node -v 2>$null).Trim()
@@ -94,7 +277,6 @@ function Invoke-Doctor {
         $errors++
     }
 
-    # 2. npm kontrolu
     $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
     if ($npmCmd) {
         $npmVer = (& npm -v 2>$null).Trim()
@@ -104,7 +286,6 @@ function Invoke-Doctor {
         $errors++
     }
 
-    # 3. PostgreSQL CLI kontrolu
     $psqlPath = Find-PsqlExe
     if ($psqlPath) {
         $pgVer = (& $psqlPath --version 2>$null) -join ' '
@@ -114,14 +295,10 @@ function Invoke-Doctor {
         $warnings++
     }
 
-    # 4. .env kontrolu
     $envPath = Join-Path $RepoRoot 'src\backend\.env'
     $envMap = Read-EnvMap
-    $apiPort = 3000
+    $apiPort = Get-ApiPort
     if (Test-Path -LiteralPath $envPath) {
-        if ($envMap.ContainsKey('PORT') -and $envMap['PORT'] -match '^\d+$') {
-            $apiPort = [int]$envMap['PORT']
-        }
         $hasDbUrl = $envMap.ContainsKey('DATABASE_URL') -and -not [string]::IsNullOrWhiteSpace($envMap['DATABASE_URL'])
         $hasPgPass = $envMap.ContainsKey('PGPASSWORD') -and -not [string]::IsNullOrWhiteSpace($envMap['PGPASSWORD']) -and $envMap['PGPASSWORD'] -ne 'BURAYA_SIFRENIZI_YAZIN'
         if ($hasDbUrl -or $hasPgPass) {
@@ -139,7 +316,6 @@ function Invoke-Doctor {
         $warnings++
     }
 
-    # 5. PostgreSQL canli baglanti testi (psql ve .env varsa)
     if ($psqlPath -and (Test-Path -LiteralPath $envPath)) {
         $pgHost = if ($envMap.ContainsKey('PGHOST') -and $envMap['PGHOST']) { $envMap['PGHOST'] } else { 'localhost' }
         $pgPort = if ($envMap.ContainsKey('PGPORT') -and $envMap['PGPORT']) { $envMap['PGPORT'] } else { '5432' }
@@ -163,7 +339,6 @@ function Invoke-Doctor {
         }
     }
 
-    # 6. Bagimlilik klasorleri
     $bNm = Join-Path $RepoRoot 'src\backend\node_modules'
     $fNm = Join-Path $RepoRoot 'src\frontend\node_modules'
     if (Test-Path -LiteralPath $bNm) {
@@ -179,7 +354,6 @@ function Invoke-Doctor {
         $warnings++
     }
 
-    # 7. Port kontrolu
     if (Test-TcpPortListening -Port $apiPort) {
         Write-StatusInfo "Backend portu ($apiPort) su an dinleniyor (sunucu zaten acik olabilir)."
     } else {
@@ -215,7 +389,6 @@ function Invoke-Install {
     $missing = New-Object System.Collections.Generic.List[object]
     $totalMb = 0
 
-    # 1. Node.js
     $nodeMajor = Get-NodeMajorVersion
     if ($nodeMajor -ge 18) {
         Write-StatusOk "Node.js zaten kurulu ($(& node -v)) - atlandi."
@@ -225,12 +398,10 @@ function Invoke-Install {
             Name        = 'Node.js LTS (18+)'
             Description = 'Uygulamanin arka uc API sunucusunu ve web arayuzunu calistirir.'
             SizeMb      = 32
-            Action      = 'winget'
         })
         $totalMb += 32
     }
 
-    # 2. PostgreSQL
     $psqlPath = Find-PsqlExe
     if ($psqlPath) {
         Write-StatusOk 'PostgreSQL zaten kurulu - atlandi.'
@@ -240,12 +411,10 @@ function Invoke-Install {
             Name        = 'PostgreSQL 16 Veritabani'
             Description = 'Ogrenci, firma, staj ve yetkinlik verilerini guvenle saklar.'
             SizeMb      = 260
-            Action      = 'winget'
         })
         $totalMb += 260
     }
 
-    # 3. Backend node_modules
     $bNm = Join-Path $RepoRoot 'src\backend\node_modules'
     if (Test-Path -LiteralPath $bNm) {
         Write-StatusOk 'Backend kutuphaneleri zaten kurulu - atlandi.'
@@ -255,12 +424,10 @@ function Invoke-Install {
             Name        = 'Backend Paketleri (src\backend\node_modules)'
             Description = 'Express API sunucusu ve PostgreSQL baglanti suruculerini yukler.'
             SizeMb      = 14
-            Action      = 'npm-ci'
         })
         $totalMb += 14
     }
 
-    # 4. Frontend node_modules
     $fNm = Join-Path $RepoRoot 'src\frontend\node_modules'
     if (Test-Path -LiteralPath $fNm) {
         Write-StatusOk 'Frontend kutuphaneleri zaten kurulu - atlandi.'
@@ -270,12 +437,10 @@ function Invoke-Install {
             Name        = 'Frontend Paketleri (src\frontend\node_modules)'
             Description = 'Vue 3 web arayuzunu ve Vite gelistirme sunucusunu yukler.'
             SizeMb      = 48
-            Action      = 'npm-ci'
         })
         $totalMb += 48
     }
 
-    # 5. .env dosyasi
     $envPath = Join-Path $RepoRoot 'src\backend\.env'
     if (Test-Path -LiteralPath $envPath) {
         Write-StatusOk 'src\backend\.env ayar dosyasi zaten mevcut - atlandi.'
@@ -285,7 +450,6 @@ function Invoke-Install {
             Name        = 'Ayar Dosyasi (src\backend\.env)'
             Description = 'Veritabani baglanti bilgilerini ve sunucu port ayarini tutar.'
             SizeMb      = 0
-            Action      = 'copy'
         })
     }
 
@@ -333,11 +497,12 @@ function Invoke-Install {
                     if ($winget) {
                         & winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
                         if ($LASTEXITCODE -ne 0) { throw 'Node.js winget kurulumu basarisiz oldu.' }
+                        Update-SessionPath
                     } else {
                         Write-HumanError `
                             -What 'Node.js otomatik kurulamadi (winget bulunamadi).' `
                             -Why 'Sistemde Windows Paket Yoneticisi (winget) kurulu degil.' `
-                            -Action 'https://nodejs.org adresinden Node.js LTS indirip kurun, sonra kurulum.bat dosyasini yeniden calistirin.'
+                            -Action 'https://nodejs.org adresinden Node.js LTS indirip kurun, sonra scripts\windows\kurulum.bat dosyasini yeniden calistirin.'
                         return 1
                     }
                 }
@@ -346,11 +511,12 @@ function Invoke-Install {
                     if ($winget) {
                         & winget install -e --id PostgreSQL.PostgreSQL.16 --accept-package-agreements --accept-source-agreements
                         if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL winget kurulumu basarisiz oldu.' }
+                        Update-SessionPath
                     } else {
                         Write-HumanError `
                             -What 'PostgreSQL otomatik kurulamadi (winget bulunamadi).' `
                             -Why 'Sistemde Windows Paket Yoneticisi (winget) kurulu degil.' `
-                            -Action 'https://www.postgresql.org/download/windows/ adresinden PostgreSQL kurun, sonra kurulum.bat dosyasini yeniden calistirin.'
+                            -Action 'https://www.postgresql.org/download/windows/ adresinden PostgreSQL kurun, sonra scripts\windows\kurulum.bat dosyasini yeniden calistirin.'
                         return 1
                     }
                 }
@@ -421,7 +587,6 @@ function Invoke-Update {
 
     Push-Location $RepoRoot
     try {
-        # 1. Yerel degisiklik / cakisma kontrolu
         $status = (& git status --porcelain 2>$null)
         if ($status) {
             Write-HumanError `
@@ -516,17 +681,23 @@ function Invoke-Uninstall {
 
     foreach ($it in @($manifest.items)) {
         if ($null -eq $it -or [string]::IsNullOrWhiteSpace($it.path)) { continue }
-        $full = Join-Path $RepoRoot ($it.path.Replace('/', '\'))
+        $rawPath = $it.path.Replace('/', '\')
+        $full = if ([System.IO.Path]::IsPathRooted($rawPath)) {
+            $rawPath
+        } else {
+            Join-Path $RepoRoot $rawPath
+        }
+        $exists = $false
+        try { $exists = Test-Path -LiteralPath $full } catch { $exists = $false }
         [void]$candidates.Add([pscustomobject]@{
-            RelPath     = $it.path
-            FullPath    = $full
-            Description = $it.description
+            RelPath      = $it.path
+            FullPath     = $full
+            Description  = $it.description
             FromManifest = $true
-            Exists      = (Test-Path -LiteralPath $full)
+            Exists       = $exists
         })
     }
 
-    # Manifest bos ise mevcut proje cikti klasorlerini sadece bilgi amacli listele
     $defaultProjectArtifacts = @(
         @{ Path = 'src/backend/node_modules'; Desc = 'Backend yuklu paketleri (~14 MB)' },
         @{ Path = 'src/frontend/node_modules'; Desc = 'Frontend yuklu paketleri (~48 MB)' },
@@ -591,6 +762,8 @@ function Invoke-Uninstall {
         return 0
     }
 
+    $logsDirFull = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot 'logs')).TrimEnd('\')
+
     if ($effectiveMode -eq 'clean') {
         $toRemove = @($candidates | Where-Object { $_.Exists })
         Write-Host 'Silinecek ogeler:' -ForegroundColor Yellow
@@ -599,36 +772,67 @@ function Invoke-Uninstall {
             Write-StatusWarn 'Kaldirma iptal edildi.'
             return 0
         }
+        $logsDeleted = $false
         foreach ($c in $toRemove) {
             if (-not (Assert-SafeDeletePath $c.FullPath)) {
-                Write-StatusWarn "Guvenlik korumasi nedeniyle atlandi: $($c.RelPath)"
+                Write-Host "[UYARI] Guvenlik korumasi nedeniyle atlandi: $($c.RelPath)" -ForegroundColor Yellow
                 continue
             }
             Remove-Item -LiteralPath $c.FullPath -Recurse -Force
-            Write-StatusOk "Silindi: $($c.RelPath)"
+            $fullClean = [System.IO.Path]::GetFullPath($c.FullPath).TrimEnd('\')
+            if ($fullClean -ieq $logsDirFull -or $fullClean.StartsWith($logsDirFull + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $logsDeleted = $true
+            }
+            if ($logsDeleted) {
+                Write-Host "[TAMAM] Silindi: $($c.RelPath)" -ForegroundColor Green
+            } else {
+                Write-StatusOk "Silindi: $($c.RelPath)"
+            }
         }
         if ((Test-Path -LiteralPath $script:ManifestFile) -and (Assert-SafeDeletePath $script:ManifestFile)) {
             Remove-Item -LiteralPath $script:ManifestFile -Force
         }
-        Write-StatusOk 'Temizleme tamamlandi.'
+        if ($logsDeleted) {
+            Write-Host '[TAMAM] Temizleme tamamlandi.' -ForegroundColor Green
+        } else {
+            Write-StatusOk 'Temizleme tamamlandi.'
+        }
         return 0
     }
 
     if ($effectiveMode -eq 'select') {
+        $logsDeleted = $false
         foreach ($c in $candidates) {
             if (-not $c.Exists) { continue }
             if (-not (Assert-SafeDeletePath $c.FullPath)) {
-                Write-StatusWarn "Guvenlik korumasi nedeniyle atlandi: $($c.RelPath)"
+                Write-Host "[UYARI] Guvenlik korumasi nedeniyle atlandi: $($c.RelPath)" -ForegroundColor Yellow
                 continue
             }
             if (Read-ConfirmYN -Prompt "Silinsin mi? $($c.RelPath) ($($c.Description))" -NonInteractive:$NonInteractive) {
                 Remove-Item -LiteralPath $c.FullPath -Recurse -Force
-                Write-StatusOk "Silindi: $($c.RelPath)"
+                Remove-InstallManifestItem -RelPath $c.RelPath
+                $fullClean = [System.IO.Path]::GetFullPath($c.FullPath).TrimEnd('\')
+                if ($fullClean -ieq $logsDirFull -or $fullClean.StartsWith($logsDirFull + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $logsDeleted = $true
+                }
+                if ($logsDeleted) {
+                    Write-Host "[TAMAM] Silindi: $($c.RelPath)" -ForegroundColor Green
+                } else {
+                    Write-StatusOk "Silindi: $($c.RelPath)"
+                }
             } else {
-                Write-StatusInfo "Korundu: $($c.RelPath)"
+                if ($logsDeleted) {
+                    Write-Host "[BILGI] Korundu: $($c.RelPath)" -ForegroundColor Cyan
+                } else {
+                    Write-StatusInfo "Korundu: $($c.RelPath)"
+                }
             }
         }
-        Write-StatusOk 'Secimli temizleme tamamlandi.'
+        if ($logsDeleted) {
+            Write-Host '[TAMAM] Secimli temizleme tamamlandi.' -ForegroundColor Green
+        } else {
+            Write-StatusOk 'Secimli temizleme tamamlandi.'
+        }
         return 0
     }
 
@@ -641,5 +845,9 @@ switch ($Action) {
     'update'    { $exitCode = Invoke-Update }
     'doctor'    { $exitCode = Invoke-Doctor }
     'uninstall' { $exitCode = Invoke-Uninstall }
+    'stop'      { $exitCode = Invoke-Stop }
+    'reset-db'  { $exitCode = Invoke-ResetDb }
+    'test'      { $exitCode = Invoke-Tests }
+    'get-port'  { Write-Output (Get-ApiPort); $exitCode = 0 }
 }
 exit $exitCode

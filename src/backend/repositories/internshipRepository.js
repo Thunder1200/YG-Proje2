@@ -118,7 +118,7 @@ export async function createInternship({
   return findInternshipById(result.rows[0].id);
 }
 
-export async function updateInternship(id, data) {
+export async function updateInternship(id, data, ownerStudentId = null) {
   const setClauses = [];
   const params = [];
 
@@ -134,10 +134,15 @@ export async function updateInternship(id, data) {
   }
 
   params.push(id);
+  let whereClause = `WHERE id = $${params.length}`;
+  if (ownerStudentId !== null) {
+    params.push(ownerStudentId);
+    whereClause += ` AND student_id = $${params.length}`;
+  }
   const sql = `
     UPDATE internships
     SET ${setClauses.join(', ')}
-    WHERE id = $${params.length}
+    ${whereClause}
     RETURNING id
   `;
 
@@ -146,16 +151,22 @@ export async function updateInternship(id, data) {
   return findInternshipById(result.rows[0].id);
 }
 
-export async function deleteInternship(id) {
+export async function deleteInternship(id, ownerStudentId = null) {
+  const params = [id];
+  let whereClause = 'WHERE id = $1';
+  if (ownerStudentId !== null) {
+    params.push(ownerStudentId);
+    whereClause += ' AND student_id = $2';
+  }
   const sql = `
     DELETE FROM internships
-    WHERE id = $1
+    ${whereClause}
     RETURNING id, student_id, company_id, role_id,
               TO_CHAR(start_date, 'YYYY-MM-DD') AS start_date,
               TO_CHAR(end_date, 'YYYY-MM-DD') AS end_date,
               work_mode, status, overall_rating, summary, created_at
   `;
 
-  const result = await query(sql, [id]);
+  const result = await query(sql, params);
   return result.rows[0] || null;
 }

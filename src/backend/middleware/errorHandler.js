@@ -49,6 +49,9 @@ export function requireText(value, fieldName, maxLength = null) {
   if (typeof value !== 'string') {
     throw new HttpError(400, `${fieldName} alanı geçerli bir metin olmalıdır.`);
   }
+  if (value.includes('\0')) {
+    throw new HttpError(400, `${fieldName} alanı geçersiz kontrol karakteri içeremez.`);
+  }
   const text = value.trim();
   if (text === '') {
     throw new HttpError(400, `${fieldName} alanı boş bırakılamaz.`);
@@ -67,6 +70,9 @@ export function parseOptionalText(value, fieldName, maxLength = null) {
   if (typeof value !== 'string') {
     throw new HttpError(400, `${fieldName} alanı geçerli bir metin olmalıdır.`);
   }
+  if (value.includes('\0')) {
+    throw new HttpError(400, `${fieldName} alanı geçersiz kontrol karakteri içeremez.`);
+  }
   const text = value.trim();
   if (text === '') return null;
   if (maxLength !== null && text.length > maxLength) {
@@ -82,6 +88,9 @@ export function parseOptionalQueryText(value, fieldName, maxLength = 120) {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') {
     throw new HttpError(400, `${fieldName} filtresi tekil bir metin olmalıdır.`);
+  }
+  if (value.includes('\0')) {
+    throw new HttpError(400, `${fieldName} filtresi geçersiz kontrol karakteri içeremez.`);
   }
   const text = value.trim();
   if (text === '') return null;
@@ -181,7 +190,8 @@ export function errorHandler(err, req, res, next) {
     return next(err);
   }
 
-  const exposeConstraint = process.env.NODE_ENV !== 'production';
+  const nodeEnv = String(process.env.NODE_ENV || '').trim().toLowerCase();
+  const exposeConstraint = nodeEnv !== 'production' && nodeEnv !== 'prod' && nodeEnv !== 'staging';
   const withConstraint = (body) =>
     exposeConstraint && err?.constraint ? { ...body, constraint: err.constraint } : body;
 
@@ -255,8 +265,9 @@ export function errorHandler(err, req, res, next) {
       case '22P02':
       case '22007':
       case '22008':
+      case '22021':
         return res.status(400).json({
-          error: 'Geçersiz veri tipi veya tarih biçimi gönderildi.',
+          error: 'Geçersiz veri tipi, karakter veya tarih biçimi gönderildi.',
         });
       default:
         break;

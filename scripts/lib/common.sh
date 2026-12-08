@@ -33,10 +33,16 @@ else
 fi
 
 ensure_runtime_paths() {
-  local extra
+  local extra pg_dir
   for extra in "$HOME/.local/bin" "/opt/homebrew/bin" "/usr/local/bin"; do
     if [[ -d "$extra" && ":$PATH:" != *":$extra:"* ]]; then
       PATH="$extra:$PATH"
+    fi
+  done
+  # macOS Homebrew keg-only PostgreSQL kurulumlarını da PATH'e ekle
+  for pg_dir in /opt/homebrew/opt/postgresql@*/bin /usr/local/opt/postgresql@*/bin; do
+    if [[ -d "$pg_dir" && ":$PATH:" != *":$pg_dir:"* ]]; then
+      PATH="$pg_dir:$PATH"
     fi
   done
   if ! command -v node >/dev/null 2>&1 && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
@@ -81,34 +87,38 @@ detect_pkg_manager() {
   fi
 }
 
-# Gizlilik koruması: kullanıcı adı, ev dizini, bilgisayar adı ve sırları maskeler
+# Gizlilik koruması: kullanıcı adı, ev dizini, bilgisayar adı ve sırları maskeler.
+# Tüm hassas değerler -v yerine ENVIRON ile aktarılır (argv / ps aux sızıntısı ve \ kaçış bozulması önlenir).
 sanitize_text() {
   local input="${1:-}"
-  local cur_user cur_host cur_host_short cur_home env_pgpass env_jwt
+  local cur_user cur_host cur_host_short cur_home
+  local env_pgpass env_jwt env_dburl file_pgpass="" file_jwt="" file_dburl=""
   cur_user="${USER:-$(whoami 2>/dev/null || true)}"
   cur_host="$(hostname 2>/dev/null || true)"
   cur_host_short="${cur_host%%.*}"
   cur_home="${HOME:-}"
   env_pgpass="${PGPASSWORD:-}"
   env_jwt="${JWT_SECRET:-}"
+  env_dburl="${DATABASE_URL:-}"
 
-  # .env içindeki gizli değerleri de maske listesine ekle (varsa)
   if [[ -f "$ROOT/src/backend/.env" ]]; then
-    local file_pgpass file_jwt
     file_pgpass="$(read_env_value "PGPASSWORD" "" 2>/dev/null || true)"
     file_jwt="$(read_env_value "JWT_SECRET" "" 2>/dev/null || true)"
-    [[ -n "$file_pgpass" && -z "$env_pgpass" ]] && env_pgpass="$file_pgpass"
-    [[ -n "$file_jwt" && -z "$env_jwt" ]] && env_jwt="$file_jwt"
+    file_dburl="$(read_env_value "DATABASE_URL" "" 2>/dev/null || true)"
   fi
 
-  printf '%s' "$input" | awk \
-    -v u="$cur_user" \
-    -v h="$cur_home" \
-    -v host="$cur_host" \
-    -v hshort="$cur_host_short" \
-    -v pgp="$env_pgpass" \
-    -v jwt="$env_jwt" \
-    '
+  printf '%s\n' "$input" | \
+    _SAN_U="$cur_user" \
+    _SAN_H="$cur_home" \
+    _SAN_HOST="$cur_host" \
+    _SAN_HSHORT="$cur_host_short" \
+    _SAN_PGP_ENV="$env_pgpass" \
+    _SAN_PGP_FILE="$file_pgpass" \
+    _SAN_JWT_ENV="$env_jwt" \
+    _SAN_JWT_FILE="$file_jwt" \
+    _SAN_DBU_ENV="$env_dburl" \
+    _SAN_DBU_FILE="$file_dburl" \
+    awk '
     function replace_lit(str, needle, repl,    idx, out, nlen) {
       if (needle == "" || length(needle) < 2) return str
       nlen = length(needle)
@@ -119,20 +129,43 @@ sanitize_text() {
       }
       return out str
     }
+    function mask_pg_urls(str,    out, seg, colon_idx, at_idx) {
+      out = ""
+      while (match(str, /postgres(ql)?:\/\/[^:@\/[:space:]]+:[^@\/[:space:]]+@/)) {
+        out = out substr(str, 1, RSTART - 1)
+        seg = substr(str, RSTART, RLENGTH)
+        # "://" sonrasındaki ilk ":" ile "@" arasını maskele
+        colon_idx = index(seg, "://")
+        rest = substr(seg, colon_idx + 3)
+        at_idx = index(rest, ":")
+        if (at_idx > 0) {
+          out = out substr(seg, 1, colon_idx + 2 + at_idx) "[REDACTED]@"
+        } else {
+          out = out "[POSTGRES_URL_REDACTED]"
+        }
+        str = substr(str, RSTART + RLENGTH)
+      }
+      return out str
+    }
     {
       line = $0
-      line = replace_lit(line, pgp, "[REDACTED]")
-      line = replace_lit(line, jwt, "[REDACTED]")
-      line = replace_lit(line, h, "<HOME>")
-      line = replace_lit(line, host, "<HOST>")
-      line = replace_lit(line, hshort, "<HOST>")
-      line = replace_lit(line, u, "<USER>")
+      line = replace_lit(line, ENVIRON["_SAN_DBU_ENV"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_DBU_FILE"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_PGP_ENV"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_PGP_FILE"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_JWT_ENV"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_JWT_FILE"], "[REDACTED]")
+      line = replace_lit(line, ENVIRON["_SAN_H"], "<HOME>")
+      line = replace_lit(line, ENVIRON["_SAN_HOST"], "<HOST>")
+      line = replace_lit(line, ENVIRON["_SAN_HSHORT"], "<HOST>")
+      line = replace_lit(line, ENVIRON["_SAN_U"], "<USER>")
       gsub(/([A-Za-z]:\\Users\\)[^\\[:space:]"'\'']+/, "<HOME>", line)
       gsub(/(\/Users\/)[^\/[:space:]"'\'']+/, "<HOME>", line)
       gsub(/(\/home\/)[^\/[:space:]"'\'']+/, "<HOME>", line)
-      gsub(/(PGPASSWORD|JWT_SECRET|DATABASE_URL)[[:space:]]*=[[:space:]]*[^[:space:]]+/, "&_MASKED", line)
-      gsub(/(PGPASSWORD|JWT_SECRET|DATABASE_URL)[[:space:]]*=[[:space:]]*[^[:space:]]+_MASKED/, "[SECRET_REDACTED]", line)
-      gsub(/(postgres(ql)?:\/\/[^:@\/[:space:]]+:)[^@\/[:space:]]+@/, "\\1[REDACTED]@", line)
+      gsub(/(PGPASSWORD|JWT_SECRET|DATABASE_URL)[[:space:]]*=[[:space:]]*"[^"]*"/, "[SECRET_REDACTED]", line)
+      gsub(/(PGPASSWORD|JWT_SECRET|DATABASE_URL)[[:space:]]*=[[:space:]]*'\''[^'\'']*'\''/, "[SECRET_REDACTED]", line)
+      gsub(/(PGPASSWORD|JWT_SECRET|DATABASE_URL)[[:space:]]*=[[:space:]]*[^[:space:]]+/, "[SECRET_REDACTED]", line)
+      line = mask_pg_urls(line)
       print line
     }
     '
@@ -232,31 +265,91 @@ confirm_yn() {
   esac
 }
 
+trim_whitespace() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
+}
+
 read_env_value() {
-  local key="$1"
+  local target_key="$1"
   local default_val="${2:-}"
   local env_file="$ROOT/src/backend/.env"
   if [[ ! -f "$env_file" ]]; then
     printf '%s' "$default_val"
     return 0
   fi
-  local line val=""
+  local line k v val=""
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line//$'\r'/}"
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    if [[ "$line" == "$key="* ]]; then
-      val="${line#*=}"
+    line="$(trim_whitespace "$line")"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    k="$(trim_whitespace "${line%%=*}")"
+    [[ "$k" != "$target_key" ]] && continue
+    v="$(trim_whitespace "${line#*=}")"
+    if [[ "$v" == \"*\" && "$v" == *\" && "${#v}" -ge 2 ]] || [[ "$v" == \'*\' && "$v" == *\' && "${#v}" -ge 2 ]]; then
+      v="${v:1:${#v}-2}"
     fi
+    val="$v"
   done <"$env_file"
-  # Çevresindeki tırnakları temizle
-  if [[ "$val" == \"*\" && "$val" == *\" ]] || [[ "$val" == \'*\' && "$val" == *\' ]]; then
-    val="${val:1:${#val}-2}"
-  fi
   if [[ -n "$val" ]]; then
     printf '%s' "$val"
   else
     printf '%s' "$default_val"
   fi
+}
+
+# Yalnızca izinli proje anahtarlarını .env dosyasından güvenli biçimde dışa aktarır
+load_allowed_env_file() {
+  local env_file="${1:-$ROOT/src/backend/.env}"
+  [[ -f "$env_file" ]] || return 1
+  local line k v
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line//$'\r'/}"
+    line="$(trim_whitespace "$line")"
+    [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
+    k="$(trim_whitespace "${line%%=*}")"
+    case "$k" in
+      PGHOST|PGPORT|PGUSER|PGPASSWORD|PGDATABASE|DATABASE_URL|PORT|JWT_SECRET|NODE_ENV|CORS_ORIGIN)
+        v="$(trim_whitespace "${line#*=}")"
+        if [[ "$v" == \"*\" && "$v" == *\" && "${#v}" -ge 2 ]] || [[ "$v" == \'*\' && "$v" == *\' && "${#v}" -ge 2 ]]; then
+          v="${v:1:${#v}-2}"
+        fi
+        export -- "$k=$v"
+        ;;
+      *)
+        continue
+        ;;
+    esac
+  done <"$env_file"
+}
+
+read_api_port() {
+  local raw
+  raw="$(read_env_value "PORT" "3000")"
+  if [[ "$raw" =~ ^[0-9]+$ ]] && [[ "$raw" -ge 1 && "$raw" -le 65535 ]]; then
+    printf '%s' "$raw"
+  else
+    printf '3000'
+  fi
+}
+
+# Verilen hedef ve kök altındaki hiçbir üst bileşenin symlink (-L) olmadığını doğrular
+has_no_symlink_under_base() {
+  local base="$1"
+  local target="$2"
+  local cur="$target"
+  while [[ "$cur" != "$base" && "$cur" != "/" && "$cur" != "." && -n "$cur" ]]; do
+    if [[ -L "$cur" ]]; then
+      return 1
+    fi
+    cur="$(dirname "$cur")"
+  done
+  if [[ -L "$base" ]]; then
+    return 1
+  fi
+  return 0
 }
 
 # Yol güvenliği koruması: yalnızca proje içi güvenli çıktı/kurulum yollarına ve proje .desktop kısayollarına izin verir
@@ -265,17 +358,21 @@ assert_safe_delete_path() {
   if [[ -z "$target" || "$target" == "/" || "$target" == "$HOME" || "$target" == "$ROOT" ]]; then
     return 1
   fi
-  # Göreli yol geldiyse ROOT ile birleştir
+  # Sonundaki eğik çizgileri temizle
+  while [[ "$target" == */ && "$target" != "/" ]]; do
+    target="${target%/}"
+  done
   local abs_target="$target"
   if [[ "$abs_target" != /* ]]; then
     abs_target="$ROOT/$abs_target"
   fi
-  # '..' kaçışına kesinlikle izin verme
+  # '..' kaçışına ve symlink'e kesinlikle izin verme
   if [[ "$abs_target" == *"/.."* || "$abs_target" == *"../"* || "$abs_target" == ".." ]]; then
     return 1
   fi
 
-  # İzin verilen kesin güvenli hedefler
+  local xdg_apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
   case "$abs_target" in
     "$ROOT/src/backend/node_modules"|\
     "$ROOT/src/frontend/node_modules"|\
@@ -286,16 +383,22 @@ assert_safe_delete_path() {
     "$ROOT/.install-manifest.json"|\
     "$ROOT/tmp"|"$ROOT/temp"|\
     "$ROOT/tmp/"*|"$ROOT/temp/"*)
-      return 0
-      ;;
-    "$HOME/.local/share/applications/yg-proje2-"*.desktop|\
-    "$HOME/Desktop/yg-proje2-"*.desktop)
-      return 0
-      ;;
-    *)
-      return 1
+      has_no_symlink_under_base "$ROOT" "$abs_target"
+      return $?
       ;;
   esac
+
+  # .desktop kısayolları: yalnızca tek dosya adı bileşeni (içinde '/' yok) ve symlink değil
+  local dir_part base_part
+  dir_part="$(dirname "$abs_target")"
+  base_part="$(basename "$abs_target")"
+  if [[ "$dir_part" == "$xdg_apps" || "$dir_part" == "$HOME/.local/share/applications" || "$dir_part" == "$HOME/Desktop" ]]; then
+    if [[ "$base_part" =~ ^yg-proje2-[a-z0-9-]+\.desktop$ ]] && [[ ! -L "$abs_target" && ! -L "$dir_part" ]]; then
+      return 0
+    fi
+  fi
+
+  return 1
 }
 
 register_rollback() {
@@ -342,11 +445,40 @@ manifest_record_item() {
       }
       fs.writeFileSync(manifestPath, JSON.stringify(data, null, 2) + "\n", "utf8");
     ' "$MANIFEST_FILE" "$item_type" "$item_path" "$item_desc" "$now"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, os, sys
+mp, tp, rp, ds, ts = sys.argv[1:6]
+data = {"schemaVersion": 1, "project": "YG-Proje2", "updatedAt": ts, "items": []}
+if os.path.exists(mp):
+    try:
+        parsed = json.load(open(mp, "r", encoding="utf-8"))
+        if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+            data = parsed
+    except Exception:
+        pass
+data["updatedAt"] = ts
+if not any(x.get("path") == rp for x in data["items"] if isinstance(x, dict)):
+    data["items"].append({"type": tp, "path": rp, "description": ds, "createdAt": ts})
+with open(mp, "w", encoding="utf-8") as f:
+    json.dump(data, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+' "$MANIFEST_FILE" "$item_type" "$item_path" "$item_desc" "$now"
   else
-    # Node yoksa minimal geçerli JSON üret
+    # Node ve python3 yoksa JSON kaçışlı güvenli satır ekle
+    local esc_type esc_path esc_desc
+    esc_type="${item_type//\\/\\\\}"; esc_type="${esc_type//\"/\\\"}"
+    esc_path="${item_path//\\/\\\\}"; esc_path="${esc_path//\"/\\\"}"
+    esc_desc="${item_desc//\\/\\\\}"; esc_desc="${esc_desc//\"/\\\"}"
     if [[ ! -f "$MANIFEST_FILE" ]]; then
       printf '{\n  "schemaVersion": 1,\n  "project": "YG-Proje2",\n  "updatedAt": "%s",\n  "items": [\n    {"type": "%s", "path": "%s", "description": "%s", "createdAt": "%s"}\n  ]\n}\n' \
-        "$now" "$item_type" "$item_path" "$item_desc" "$now" >"$MANIFEST_FILE"
+        "$now" "$esc_type" "$esc_path" "$esc_desc" "$now" >"$MANIFEST_FILE"
+    elif ! grep -Fq "\"path\": \"$esc_path\"" "$MANIFEST_FILE" 2>/dev/null; then
+      local tmp_m="${MANIFEST_FILE}.tmp.$$"
+      awk -v entry="    {\"type\": \"$esc_type\", \"path\": \"$esc_path\", \"description\": \"$esc_desc\", \"createdAt\": \"$now\"}" '
+        /^  \]$/ { print "    ," entry; print; next }
+        { print }
+      ' "$MANIFEST_FILE" >"$tmp_m" && mv "$tmp_m" "$MANIFEST_FILE"
     fi
   fi
 }
@@ -365,9 +497,30 @@ manifest_list_tsv() {
         }
       } catch {}
     ' "$MANIFEST_FILE"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], "r", encoding="utf-8"))
+    for it in data.get("items", []):
+        if isinstance(it, dict):
+            print("\t".join([str(it.get("type", "file")), str(it.get("path", "")), str(it.get("description", ""))]))
+except Exception:
+    pass
+' "$MANIFEST_FILE"
   else
-    grep -oE '"path"[[:space:]]*:[[:space:]]*"[^"]+"' "$MANIFEST_FILE" 2>/dev/null \
-      | sed -E 's/"path"[[:space:]]*:[[:space:]]*"([^"]+)"/file\t\1\tKurulum kaydi/' || true
+    # macOS BSD ve GNU awk uyumlu sekme ayracı
+    awk '
+      {
+        s = $0
+        if (match(s, /"path"[[:space:]]*:[[:space:]]*"[^"]+"/)) {
+          seg = substr(s, RSTART, RLENGTH)
+          sub(/^"path"[[:space:]]*:[[:space:]]*"/, "", seg)
+          sub(/"$/, "", seg)
+          printf "file\t%s\tKurulum kaydi\n", seg
+        }
+      }
+    ' "$MANIFEST_FILE" 2>/dev/null || true
   fi
 }
 
@@ -386,5 +539,18 @@ manifest_remove_path() {
         fs.writeFileSync(manifestPath, JSON.stringify(data, null, 2) + "\n", "utf8");
       } catch {}
     ' "$MANIFEST_FILE" "$target_path"
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+mp, target = sys.argv[1:3]
+try:
+    data = json.load(open(mp, "r", encoding="utf-8"))
+    data["items"] = [x for x in data.get("items", []) if not (isinstance(x, dict) and x.get("path") == target)]
+    with open(mp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+except Exception:
+    pass
+' "$MANIFEST_FILE" "$target_path"
   fi
 }

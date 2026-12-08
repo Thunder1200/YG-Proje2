@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, watch, onMounted } from 'vue';
+import { ref, reactive, watch, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { openAddStudentModal, studentsRevision } from '../studentModal.js';
 import { notifyError } from '../toast.js';
@@ -56,13 +56,21 @@ function resetFilters() {
   loadAll();
 }
 
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
+
 onMounted(async () => {
   try {
-    sectors.value = (await api.get('/api/reports/options')).data.sectors;
+    const res = await api.get('/api/reports/options');
+    if (!isMounted) return;
+    sectors.value = res.data.sectors;
   } catch (e) {
+    if (!isMounted) return;
     notifyError(e);
   }
-  loadAll();
+  if (isMounted) loadAll();
 });
 
 watch(studentsRevision, () => {

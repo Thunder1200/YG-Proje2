@@ -250,7 +250,8 @@ router.put('/:id', async (req, res, next) => {
       throw new HttpError(400, 'Tamamlanan staj kaydı için bitiş tarihi (end_date) zorunludur.');
     }
 
-    const updated = await updateInternship(id, payload);
+    const ownerStudentId = req.user.role === 'student' ? req.user.id : null;
+    const updated = await updateInternship(id, payload, ownerStudentId);
     if (!updated) {
       throw new HttpError(404, 'Staj kaydı bulunamadı.');
     }
@@ -270,7 +271,8 @@ router.delete('/:id', async (req, res, next) => {
     if (req.user.role === 'student' && Number(existing.student_id) !== req.user.id) {
       throw new HttpError(403, 'Öğrenciler yalnızca kendi staj kayıtlarını silebilir.');
     }
-    const deleted = await deleteInternship(id);
+    const ownerStudentId = req.user.role === 'student' ? req.user.id : null;
+    const deleted = await deleteInternship(id, ownerStudentId);
     if (!deleted) {
       throw new HttpError(404, 'Staj kaydı bulunamadı.');
     }

@@ -5,16 +5,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=../lib/common.sh
 source "$ROOT/scripts/lib/common.sh"
 
-for arg in "$@"; do
+for arg in ${1+"$@"}; do
   case "$arg" in
     --non-interactive) NON_INTERACTIVE=1 ;;
   esac
 done
 
 ENV_FILE="$ROOT/src/backend/.env"
-PID_FILE="/tmp/yg-proje2.pids"
-BACKEND_LOG="/tmp/yg-proje2-backend.log"
-FRONTEND_LOG="/tmp/yg-proje2-frontend.log"
+mkdir -p "$ROOT/logs"
+PID_FILE="$ROOT/logs/.server.pids"
+BACKEND_LOG="$ROOT/logs/backend.log"
+FRONTEND_LOG="$ROOT/logs/frontend.log"
 
 ensure_runtime_paths
 log_init "projeyi-baslat.sh"
@@ -53,7 +54,7 @@ if ! command -v npm >/dev/null 2>&1; then
 fi
 
 # .env içinden PORT değerini oku (yoksa 3000)
-API_PORT="$(read_env_value "PORT" "3000")"
+API_PORT="$(read_api_port)"
 
 # Önceki çalışan süreçler varsa temizle
 if [[ -f "$PID_FILE" ]]; then
@@ -108,14 +109,14 @@ echo " Staj ve Sektör Yetkinlik Haritası Başlatılıyor"
 echo "=================================================="
 
 echo "[1/3] Backend sunucusu açılıyor (http://localhost:${API_PORT})..."
-(cd "$ROOT/src/backend" && exec nohup npm start </dev/null >"$BACKEND_LOG" 2>&1) &
+(umask 077; cd "$ROOT/src/backend" && exec nohup npm start </dev/null >"$BACKEND_LOG" 2>&1) &
 BACKEND_PID=$!
 
 echo "[2/3] Frontend sunucusu açılıyor (http://localhost:5173)..."
-(cd "$ROOT/src/frontend" && VITE_API_TARGET="http://localhost:${API_PORT}" exec nohup npm run dev </dev/null >"$FRONTEND_LOG" 2>&1) &
+(umask 077; cd "$ROOT/src/frontend" && VITE_API_TARGET="http://localhost:${API_PORT}" exec nohup npm run dev </dev/null >"$FRONTEND_LOG" 2>&1) &
 FRONTEND_PID=$!
 
-printf "%s\n%s\n" "$BACKEND_PID" "$FRONTEND_PID" >"$PID_FILE"
+(umask 077; printf "%s\n%s\n" "$BACKEND_PID" "$FRONTEND_PID" >"$PID_FILE")
 
 echo "[3/3] Sunucuların hazır olması bekleniyor..."
 
