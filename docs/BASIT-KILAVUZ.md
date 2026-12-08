@@ -34,7 +34,18 @@ Kurulum sihirbazı önce bilgisayarınızda nelerin zaten kurulu olduğunu kontr
 1. Tek seferlik uygulama menüsü kısayollarını oluşturmak için dosya yöneticisinde `scripts/linux/kisayollari-olustur.sh` dosyasını çalıştırın *(veya terminalde `./scripts/linux/kisayollari-olustur.sh` yazın; masaüstüne de kısayol isterseniz `--desktop` ekleyin)*.
 2. Artık uygulama menüsünde **"YG-Proje2"** aratarak tüm işlemleri (**Kurulum, Başlat, Durdur, Güncelle, Sağlık Kontrolü, Kaldır**) tek tıkla açabilirsiniz.
 
-> **Önemli Ayar Notu:** İlk kurulumda `src/backend/.env` dosyası oluşturulduysa içine yerel PostgreSQL şifrenizi (`PGPASSWORD=...`) yazıp kaydedin. Ardından veritabanını örnek verilerle doldurmak için **Veritabanını Sıfırla** kısayolunu bir kez çalıştırın.
+> **Linux Dağıtım Notları (Temiz Kurulum)**
+> - **Fedora (`dnf`) ve Arch (`pacman`):** PostgreSQL ilk kez kuruluyorsa tek seferlik veritabanını hazırlayıp servisi başlatın ve şifre atayın:
+>   ```bash
+>   # Fedora: sudo postgresql-setup --initdb
+>   # Arch:   sudo -iu postgres initdb -D /var/lib/postgres/data
+>   sudo systemctl enable --now postgresql
+>   sudo -u postgres psql -c "ALTER USER postgres WITH PASSWORD 'sifreniz';"
+>   ```
+> - **Ubuntu 22.04:** Varsayılan depoda eski Node.js gelirse Node 18+ sürümünü `nvm` veya NodeSource ile kurun.
+> - **Fedora Atomic (Silverblue / Kinoite / Bazzite):** `rpm-ostree` kurulumu sonrası sistemi yeniden başlatın veya projeyi `toolbox`/`distrobox` içinde çalıştırın.
+
+**Önemli Ayar Notu:** İlk kurulumda `src/backend/.env` dosyası oluşturulduysa içine yerel PostgreSQL şifrenizi (`PGPASSWORD=...`) yazıp kaydedin. Ardından veritabanını örnek verilerle doldurmak için **Veritabanını Sıfırla** kısayolunu bir kez çalıştırın.
 
 ---
 
