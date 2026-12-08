@@ -1,0 +1,250 @@
+name: YG-Proje2 Cross-Platform CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  cross-platform-quality:
+    name: Quality & Smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify line endings, offline-first hygiene, and zero hardcoded paths
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            function walk(dir, out = []) {
+              if (!fs.existsSync(dir)) return out;
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (ent.name === "node_modules" || ent.name === ".git" || ent.name === "dist") continue;
+                const full = path.join(dir, ent.name);
+                if (ent.isDirectory()) walk(full, out);
+                else out.push(full);
+              }
+              return out;
+            }
+
+            let failed = 0;
+            for (const file of walk("scripts")) {
+              const buf = fs.readFileSync(file);
+              const hasBom = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+              const text = buf.toString("utf8");
+              const hasCrlf = text.includes("\r\n");
+              if (file.endsWith(".sh") || file.endsWith(".command")) {
+                if (hasCrlf || hasBom) {
+                  console.error("FAIL (must be LF without BOM):", file);
+                  failed++;
+                }
+              }
+              if (file.endsWith(".bat") || file.endsWith(".ps1")) {
+                if (!hasCrlf && text.includes("\n")) {
+                  console.error("FAIL (must be CRLF):", file);
+                  failed++;
+                }
+              }
+            }
+
+            // Offline-first check: zero Google Fonts or CDN imports in index.html / style.css
+            const indexHtml = fs.readFileSync("src/frontend/index.html", "utf8");
+            const styleCss = fs.readFileSync("src/frontend/src/style.css", "utf8");
+            if (/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(indexHtml)) {
+              console.error("FAIL: External font CDN link found in src/frontend/index.html");
+              failed++;
+            }
+            if (/@import|https?:\/\//i.test(styleCss)) {
+              console.error("FAIL: External URL or @import found in src/frontend/src/style.css");
+              failed++;
+            }
+
+            // Hardcoded personal path check
+            const badPathRegex = /(C:\\Users\\|\/Users\/[A-Za-z0-9._-]+|\/home\/[A-Za-z0-9._-]+)/;
+            for (const dir of ["scripts", "src"]) {
+              for (const file of walk(dir)) {
+                if (!/\.(sh|command|bat|ps1|js|mjs|vue|html|css|json)$/i.test(file)) continue;
+                const txt = fs.readFileSync(file, "utf8");
+                if (badPathRegex.test(txt)) {
+                  console.error("FAIL: Hardcoded personal path in", file);
+                  failed++;
+                }
+              }
+            }
+
+            if (failed > 0) process.exit(1);
+            console.log("OK: Line endings, offline-first, and zero-hardcoded-paths checks passed.");
+          '
+
+      - name: Unix shell syntax (bash -n) and executable permissions
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in scripts/linux/*.sh scripts/lib/*.sh scripts/macos/*.command; do
+            bash -n "$f"
+            if [[ ! -x "$f" ]]; then
+              echo "FAIL: Missing executable bit (+x) on $f"
+              exit 1
+            fi
+          done
+          echo "OK: All Unix scripts passed bash -n and +x checks."
+
+      - name: Install backend dependencies (npm ci)
+        working-directory: src/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Install frontend dependencies (npm ci) and build
+        working-directory: src/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Unix non-interactive smoke tests and PII log masking verification
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/lib/terminal-ac.sh --check
+          bash scripts/linux/kisayollari-olustur.sh --dry-run --non-interactive
+          bash scripts/linux/kurulum.sh --dry-run --non-interactive
+          bash scripts/linux/kaldir.sh --dry-run --non-interactive
+
+          export PGPASSWORD="CiFakePgPassword_987654"
+          export JWT_SECRET="CiFakeJwtSecret_987654"
+          bash scripts/linux/saglik-kontrolu.sh --non-interactive
+
+          node -e '
+            const fs = require("fs");
+            const os = require("os");
+            const log = fs.readFileSync("logs/last-run.log", "utf8");
+            const forbidden = [
+              "CiFakePgPassword_987654",
+              "CiFakeJwtSecret_987654",
+              process.env.HOME,
+              os.hostname(),
+              os.userInfo().username
+            ].filter((x) => x && x.length >= 3);
+            for (const f of forbidden) {
+              if (log.includes(f)) {
+                console.error("FAIL: Unmasked sensitive value leaked to logs/last-run.log");
+                process.exit(1);
+              }
+            }
+            console.log("OK: logs/last-run.log passed PII and secret masking check.");
+          '
+
+      - name: Windows PowerShell syntax, smoke tests, and PII log masking verification
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($psFile in @('scripts\lib\common.ps1', 'scripts\lib\windows-ops.ps1')) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $psFile).Path, [ref]$null, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          cmd /c "scripts\windows\kurulum.bat --dry-run --non-interactive"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c "scripts\windows\kaldir.bat --dry-run --non-interactive"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $env:PGPASSWORD = 'CiFakePgPassword_987654'
+          $env:JWT_SECRET = 'CiFakeJwtSecret_987654'
+          cmd /c "scripts\windows\saglik-kontrolu.bat --non-interactive"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $log = Get-Content 'logs\last-run.log' -Raw -Encoding UTF8
+          $forbidden = @('CiFakePgPassword_987654', 'CiFakeJwtSecret_987654', $env:USERPROFILE, $env:COMPUTERNAME, $env:USERNAME) | Where-Object { $_ -and $_.Length -ge 3 }
+          foreach ($f in $forbidden) {
+            if ($log.Contains($f)) {
+              Write-Error "FAIL: Unmasked sensitive value leaked to logs\last-run.log"
+              exit 1
+            }
+          }
+          Write-Host "OK: Windows scripts and PII log masking checks passed."
+
+  backend-integration-tests:
+    name: PostgreSQL & 213 Automated Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Initialize databases and verify sample SQL queries
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: ci_test_password
+          PGCLIENTENCODING: UTF8
+        run: |
+          for db in yg_proje2 yg_test; do
+            psql -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS $db WITH (FORCE);"
+            psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db;"
+            psql -d "$db" -v ON_ERROR_STOP=1 -f src/db/schema.sql
+            psql -d "$db" -v ON_ERROR_STOP=1 -f src/db/seed.sql
+          done
+          psql -d yg_proje2 -v ON_ERROR_STOP=1 -f docs/ornek-sorgular.sql > /dev/null
+
+      - name: Install backend dependencies (npm ci)
+        working-directory: src/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Run all 213 automated tests (100 integrity + 103 SQLi + 10 E2E)
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: ci_test_password
+          PGDATABASE: yg_test
+          JWT_SECRET: ci-test-jwt-secret-key
+        run: |
+          node src/tests/integrity.test.mjs
+          node src/tests/sql-injection.test.mjs
+          node src/tests/integration.test.mjs

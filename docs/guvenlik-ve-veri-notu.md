@@ -84,7 +84,7 @@ cd src/backend && npm install
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node ../tests/sql-injection.test.mjs
 
 # veya proje kök dizininden hazır betikle tüm 213 testi çalıştırın:
-# Windows: scripts\testleri-calistir.bat   |   macOS & Linux: ./scripts/testleri-calistir.sh
+# Windows: scripts\windows\testleri-calistir.bat   |   macOS & Linux: ./scripts/linux/testleri-calistir.sh
 ```
 
 ## 4. Test Verisinin Anonimliği

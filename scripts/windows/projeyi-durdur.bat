@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 chcp 65001 >nul
-cd /d "%~dp0.."
+cd /d "%~dp0..\.."
 
 set "API_PORT=3000"
 if exist "src\backend\.env" (
