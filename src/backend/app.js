@@ -19,12 +19,27 @@ const allowedOrigins = process.env.CORS_ORIGIN
 
 app.disable('x-powered-by');
 
+// Reverse proxy arkasında gerçek istemci IP'sini almak için yalnızca açıkça tanımlandığında etkinleşir.
+if (process.env.TRUST_PROXY !== undefined && process.env.TRUST_PROXY.trim() !== '') {
+  const rawTrust = process.env.TRUST_PROXY.trim().toLowerCase();
+  if (rawTrust === 'true') {
+    app.set('trust proxy', true);
+  } else if (rawTrust === 'false') {
+    app.set('trust proxy', false);
+  } else if (/^\d+$/.test(rawTrust)) {
+    app.set('trust proxy', Number(rawTrust));
+  } else {
+    app.set('trust proxy', process.env.TRUST_PROXY.trim());
+  }
+}
+
 // Temel HTTP güvenlik başlıkları
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 

@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ENV_FILE="$ROOT/src/backend/.env"
-PID_FILE="/tmp/yg-proje2.pids"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=../lib/common.sh
+source "$ROOT/scripts/lib/common.sh"
 
-API_PORT="3000"
-if [[ -f "$ENV_FILE" ]]; then
-  RAW_PORT="$(grep -E '^[[:space:]]*PORT=' "$ENV_FILE" | tail -n1 | cut -d= -f2- | tr -d '\r' | xargs || true)"
-  if [[ "$RAW_PORT" =~ ^[0-9]+$ ]]; then
-    API_PORT="$RAW_PORT"
-  fi
-fi
+PID_FILE="$ROOT/logs/.server.pids"
+API_PORT="$(read_api_port)"
 
 echo "Backend (${API_PORT}) ve Frontend (5173) sunucuları kapatılıyor..."
 
@@ -28,11 +23,39 @@ kill_tree() {
   kill "$pid" 2>/dev/null || true
 }
 
+get_pid_cwd() {
+  local pid="$1"
+  if [[ -L "/proc/$pid/cwd" ]]; then
+    readlink "/proc/$pid/cwd" 2>/dev/null || true
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -n1 || true
+  fi
+}
+
 is_project_process() {
   local pid="$1"
-  local cmd
+  local require_root_match="${2:-1}"
+  # Kendi kabuğunu veya üst sürecini asla sonlandırma
+  if [[ "$pid" -eq "$$" || "$pid" -eq "$PPID" ]]; then
+    return 1
+  fi
+  local cmd cwd
   cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-  [[ "$cmd" =~ (node|npm|vite) ]]
+  [[ "$cmd" =~ (node|npm|vite) ]] || return 1
+
+  if [[ "$require_root_match" -eq 0 ]]; then
+    return 0
+  fi
+
+  # Port taramasıyla bulunan süreçlerin gerçekten bu projeye ait olduğunu doğrula
+  if [[ "$cmd" == *"$ROOT"* || "$cmd" == *"yg-proje2"* ]]; then
+    return 0
+  fi
+  cwd="$(get_pid_cwd "$pid")"
+  if [[ -n "$cwd" && ( "$cwd" == "$ROOT" || "$cwd" == "$ROOT/"* ) ]]; then
+    return 0
+  fi
+  return 1
 }
 
 find_port_pids() {
@@ -50,26 +73,27 @@ PIDS=()
 
 stop_if_project_pid() {
   local pid="$1"
-  if [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$pid" -gt 0 ]] && kill -0 "$pid" 2>/dev/null && is_project_process "$pid"; then
+  local require_root_match="${2:-1}"
+  if [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$pid" -gt 0 ]] && kill -0 "$pid" 2>/dev/null && is_project_process "$pid" "$require_root_match"; then
     PIDS+=("$pid")
     kill_tree "$pid"
   fi
 }
 
-# 1) Kayıtlı PID dosyasındaki proje süreçlerini kapat
+# 1) Proje içi kayıtlı PID dosyasındaki proje süreçlerini kapat
 if [[ -f "$PID_FILE" ]]; then
   while IFS= read -r pid || [[ -n "$pid" ]]; do
     pid="${pid//$'\r'/}"
-    stop_if_project_pid "$pid"
+    stop_if_project_pid "$pid" 0
   done <"$PID_FILE"
   rm -f "$PID_FILE"
 fi
 
-# 2) Yedek: API_PORT ve 5173 portlarında LISTEN durumundaki proje süreçlerini kapat
+# 2) Yedek: API_PORT ve 5173 portlarında LISTEN durumundaki yalnızca bu projeye ait süreçleri kapat
 for port in "$API_PORT" 5173; do
   while IFS= read -r pid || [[ -n "$pid" ]]; do
     pid="${pid//$'\r'/}"
-    stop_if_project_pid "$pid"
+    stop_if_project_pid "$pid" 1
   done < <(find_port_pids "$port")
 done
 

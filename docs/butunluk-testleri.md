@@ -3,7 +3,7 @@
 > **Issue:** [P2-13] Veri doğrulama ve referans bütünlüğünün sınanması (#16) — Final Senkronizasyon (#44, #45, #48)
 > **Bölüm:** Yazılım Geliştirme (Fen Fakültesi, KTÜ)
 > **Test ortamı:** PostgreSQL 13+ (güncel doğrulama PostgreSQL 19), boş bir veritabanına `src/db/schema.sql` + `src/db/seed.sql` yüklenmiş; Node.js + Express API (`src/backend`).
-> **Test betiği:** `src/tests/integrity.test.mjs` *(tüm 213 test için `scripts/testleri-calistir.bat` / `./scripts/testleri-calistir.sh`)*
+> **Test betiği:** `src/tests/integrity.test.mjs` *(tüm 213 test için `scripts/windows/testleri-calistir.bat` / `./scripts/linux/testleri-calistir.sh`)*
 
 ## 1. Amaç ve Kapsam
 
@@ -26,7 +26,7 @@ cd src/backend && npm install
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=sifreniz PGDATABASE=yg_test node ../tests/integrity.test.mjs
 
 # veya proje kök dizininden hazır betikle tüm 213 testi çalıştırın:
-# Windows: scripts\testleri-calistir.bat   |   macOS & Linux: ./scripts/testleri-calistir.sh
+# Windows: scripts\windows\testleri-calistir.bat   |   macOS & Linux: ./scripts/linux/testleri-calistir.sh
 ```
 
 ### Beklenen sonuç gösterimi

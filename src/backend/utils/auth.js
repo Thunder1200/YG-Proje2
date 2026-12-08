@@ -7,19 +7,43 @@ const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
 const DEFAULT_TOKEN_TTL_SECONDS = 8 * 60 * 60; // 8 saat
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 
+const DEV_FALLBACK_JWT_SECRET = 'yg-proje2-dev-jwt-secret-key-change-in-prod';
+let warnedFallbackSecret = false;
+
+function isStrictEnv() {
+  const env = String(process.env.NODE_ENV || '').trim().toLowerCase();
+  return env === 'production' || env === 'prod' || env === 'staging';
+}
+
+function isPlaceholderSecret(value) {
+  const lower = value.toLowerCase();
+  return (
+    value === DEV_FALLBACK_JWT_SECRET ||
+    lower.includes('buraya_') ||
+    lower.includes('degistirin') ||
+    lower.includes('change-in-prod')
+  );
+}
+
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
   const trimmed = typeof secret === 'string' ? secret.trim() : '';
-  if (process.env.NODE_ENV === 'production') {
-    if (trimmed.length < 32) {
-      throw new Error('Üretim ortamında en az 32 karakterlik JWT_SECRET tanımlanmalıdır.');
+  if (isStrictEnv()) {
+    if (trimmed.length < 32 || isPlaceholderSecret(trimmed)) {
+      throw new Error(
+        'Üretim/staging ortamında en az 32 karakterlik, örnek/varsayılan olmayan güçlü bir JWT_SECRET tanımlanmalıdır.'
+      );
     }
     return trimmed;
   }
   if (trimmed.length >= 16) {
     return trimmed;
   }
-  return 'yg-proje2-dev-jwt-secret-key-change-in-prod';
+  if (!warnedFallbackSecret && String(process.env.NODE_ENV || '').toLowerCase() !== 'test') {
+    warnedFallbackSecret = true;
+    console.warn('[UYARI] JWT_SECRET tanımlı değil veya kısa; yerel geliştirme varsayılanı kullanılıyor.');
+  }
+  return DEV_FALLBACK_JWT_SECRET;
 }
 
 /**
@@ -172,18 +196,21 @@ export function verifyToken(token) {
  */
 export function normalizeRole(role) {
   if (typeof role !== 'string') return null;
-  const normalized = role.trim().toLowerCase();
-  if (normalized === 'student' || normalized === 'ogrenci' || normalized === 'öğrenci') return 'student';
-  if (
-    normalized === 'advisor' ||
-    normalized === 'coordinator' ||
-    normalized === 'koordinator' ||
-    normalized === 'koordinatör' ||
-    normalized === 'danisman' ||
-    normalized === 'danışman'
-  ) {
-    return 'advisor';
+  const raw = role.trim();
+  const candidates = new Set([raw.toLowerCase(), raw.toLocaleLowerCase('tr-TR')]);
+  for (const normalized of candidates) {
+    if (normalized === 'student' || normalized === 'ogrenci' || normalized === 'öğrenci') return 'student';
+    if (
+      normalized === 'advisor' ||
+      normalized === 'coordinator' ||
+      normalized === 'koordinator' ||
+      normalized === 'koordinatör' ||
+      normalized === 'danisman' ||
+      normalized === 'danışman'
+    ) {
+      return 'advisor';
+    }
+    if (normalized === 'admin' || normalized === 'yonetici' || normalized === 'yönetici') return 'admin';
   }
-  if (normalized === 'admin' || normalized === 'yonetici' || normalized === 'yönetici') return 'admin';
   return null;
 }

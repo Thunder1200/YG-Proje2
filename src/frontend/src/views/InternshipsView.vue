@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { authState, currentRole } from '../auth.js';
 import { fetchUpdatedStudents, openAddStudentModal, studentsRevision } from '../studentModal.js';
@@ -140,12 +140,18 @@ watch(studentsRevision, async () => {
   }
 });
 
+let isMounted = true;
+onBeforeUnmount(() => {
+  isMounted = false;
+});
+
 onMounted(async () => {
   try {
     const [optRes, compRes] = await Promise.all([
       api.get('/api/reports/options'),
       api.get('/api/companies'),
     ]);
+    if (!isMounted) return;
     students.value = optRes.data.students;
     roles.value = optRes.data.roles;
     companies.value = compRes.data;
@@ -157,9 +163,10 @@ onMounted(async () => {
       if (!form.id) form.student_id = filters.student_id;
     }
   } catch (e) {
+    if (!isMounted) return;
     notifyError(e);
   }
-  load();
+  if (isMounted) load();
 });
 
 function clearErrors() {

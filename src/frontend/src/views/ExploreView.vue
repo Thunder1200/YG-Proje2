@@ -136,12 +136,14 @@ function resetFilters(target, loader) {
   loader();
 }
 
+let isMounted = true;
+
 async function loadMeta() {
   try {
     const res = await api.get('/api/explore/meta');
-    Object.assign(meta, res.data);
+    if (isMounted) Object.assign(meta, res.data);
   } catch (e) {
-    notifyError(e);
+    if (isMounted) notifyError(e);
   }
 }
 
@@ -149,12 +151,15 @@ watch(studentsRevision, () => {
   loadMeta();
 });
 
-onMounted(async () => {
-  await loadMeta();
+onMounted(() => {
+  loadMeta();
   loadRoleSkills();
 });
 
-onBeforeUnmount(cancelAllDebounces);
+onBeforeUnmount(() => {
+  isMounted = false;
+  cancelAllDebounces();
+});
 </script>
 
 <template>

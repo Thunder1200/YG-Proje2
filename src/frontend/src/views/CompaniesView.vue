@@ -40,16 +40,23 @@ async function load() {
     if (seq === loadSeq) loading.value = false;
   }
 }
+let isMounted = true;
 const debouncedLoad = debounce(load, 200);
-onBeforeUnmount(() => debouncedLoad.cancel());
+onBeforeUnmount(() => {
+  isMounted = false;
+  debouncedLoad.cancel();
+});
 
 onMounted(async () => {
   try {
-    sectors.value = (await api.get('/api/reports/options')).data.sectors;
+    const res = await api.get('/api/reports/options');
+    if (!isMounted) return;
+    sectors.value = res.data.sectors;
   } catch (e) {
+    if (!isMounted) return;
     notifyError(e);
   }
-  load();
+  if (isMounted) load();
 });
 
 function clearErrors() {

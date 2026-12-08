@@ -1,30 +1,47 @@
-import { HttpError } from './errorHandler.js';
+import { HttpError, PG_INT4_MAX } from './errorHandler.js';
 import { verifyToken } from '../utils/auth.js';
+import { findSafeUserById } from '../repositories/userRepository.js';
 
 /**
- * Authorization: Bearer <JWT> başlığını doğrular ve req.user bilgisini ekler.
- * Token eksik, bozuk veya süresi dolmuşsa 401 Unauthorized döner.
+ * Authorization: Bearer <JWT> başlığını ve kullanıcının veritabanındaki güncel varlığını/rolünü doğrular.
+ * Token eksik, bozuk, süresi dolmuş veya kullanıcı silinmiş/rolü değişmişse 401 Unauthorized döner.
  */
-export function requireAuth(req, res, next) {
-  const authHeader = req.headers.authorization || '';
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  if (!match) {
-    return next(new HttpError(401, 'Bu işlem için oturum açmanız gerekiyor.'));
-  }
+export async function requireAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!match) {
+      return next(new HttpError(401, 'Bu işlem için oturum açmanız gerekiyor.'));
+    }
 
-  const payload = verifyToken(match[1].trim());
-  if (!payload || !payload.sub || !payload.role) {
-    return next(new HttpError(401, 'Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.'));
-  }
+    const payload = verifyToken(match[1].trim());
+    const userId = payload ? Number(payload.sub) : NaN;
+    if (
+      !payload ||
+      !payload.role ||
+      !Number.isInteger(userId) ||
+      userId <= 0 ||
+      userId > PG_INT4_MAX
+    ) {
+      return next(new HttpError(401, 'Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.'));
+    }
 
-  req.user = {
-    id: Number(payload.sub),
-    role: payload.role,
-    username: payload.username || null,
-    email: payload.email || null,
-    full_name: payload.full_name || null,
-  };
-  return next();
+    const dbUser = await findSafeUserById(userId);
+    if (!dbUser || dbUser.role !== payload.role) {
+      return next(new HttpError(401, 'Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.'));
+    }
+
+    req.user = {
+      id: Number(dbUser.id),
+      role: dbUser.role,
+      username: dbUser.username || null,
+      email: dbUser.email || null,
+      full_name: dbUser.full_name || null,
+    };
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 /**

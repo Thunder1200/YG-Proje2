@@ -11,15 +11,28 @@ import {
 
 const router = Router();
 
-// Basit bellek içi kaba kuvvet (brute-force) koruması: 15 dakikada IP başına en fazla 25 başarısız deneme.
+// Bellek içi kaba kuvvet (brute-force) ve eşzamanlı istek patlaması (burst) koruması:
+// - IP başına 15 dk içinde en fazla 25 başarısız deneme (başka hesapla giriş yapılsa dahi sıfırlanmaz)
+// - (IP, kimlik) başına 15 dk içinde en fazla 15 başarısız deneme (yalnızca o kimlik başarıyla giriş yapınca sıfırlanır)
+// - Eşzamanlı bekleyen (in-flight) istekler scrypt öncesinde senkron olarak kota rezerve eder.
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_FAILURES = 25;
-const failedLoginBuckets = new Map();
+const LOGIN_MAX_IP_FAILURES = 25;
+const LOGIN_MAX_ACCOUNT_FAILURES = 15;
+const MAX_BUCKET_ENTRIES = 10000;
+const ipFailureBuckets = new Map();
+const accountFailureBuckets = new Map();
+const ipInFlightCounts = new Map();
 
-function pruneBuckets(now) {
-  if (failedLoginBuckets.size < 200) return;
-  for (const [key, entry] of failedLoginBuckets.entries()) {
-    if (entry.resetAt <= now) failedLoginBuckets.delete(key);
+function pruneBucketMap(map, now) {
+  if (map.size >= 200) {
+    for (const [key, entry] of map.entries()) {
+      if (entry.resetAt <= now) map.delete(key);
+    }
+  }
+  while (map.size >= MAX_BUCKET_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
   }
 }
 
@@ -27,32 +40,53 @@ function getClientKey(req) {
   return String(req.ip || req.socket?.remoteAddress || 'unknown');
 }
 
-function checkLoginRateLimit(key) {
-  const now = Date.now();
-  const entry = failedLoginBuckets.get(key);
-  if (!entry) return;
+function getBucketCount(map, key, now) {
+  const entry = map.get(key);
+  if (!entry) return 0;
   if (entry.resetAt <= now) {
-    failedLoginBuckets.delete(key);
-    return;
+    map.delete(key);
+    return 0;
   }
-  if (entry.count >= LOGIN_MAX_FAILURES) {
-    throw new HttpError(429, 'Çok fazla başarısız giriş denemesi. Lütfen bir süre sonra tekrar deneyin.');
-  }
+  return entry.count;
 }
 
-function recordLoginFailure(key) {
-  const now = Date.now();
-  pruneBuckets(now);
-  const entry = failedLoginBuckets.get(key);
+function incrementBucket(map, key, now) {
+  pruneBucketMap(map, now);
+  const entry = map.get(key);
   if (!entry || entry.resetAt <= now) {
-    failedLoginBuckets.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    map.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
   } else {
     entry.count += 1;
   }
 }
 
-function clearLoginFailures(key) {
-  failedLoginBuckets.delete(key);
+function checkLoginRateLimit(clientKey, accountKey = null) {
+  const now = Date.now();
+  const inFlight = ipInFlightCounts.get(clientKey) || 0;
+  const ipFailures = getBucketCount(ipFailureBuckets, clientKey, now);
+  if (ipFailures + inFlight >= LOGIN_MAX_IP_FAILURES) {
+    throw new HttpError(429, 'Çok fazla başarısız giriş denemesi. Lütfen bir süre sonra tekrar deneyin.');
+  }
+  if (accountKey) {
+    const acctFailures = getBucketCount(accountFailureBuckets, accountKey, now);
+    if (acctFailures + inFlight >= LOGIN_MAX_ACCOUNT_FAILURES) {
+      throw new HttpError(429, 'Çok fazla başarısız giriş denemesi. Lütfen bir süre sonra tekrar deneyin.');
+    }
+  }
+}
+
+function recordLoginFailure(clientKey, accountKey = null) {
+  const now = Date.now();
+  incrementBucket(ipFailureBuckets, clientKey, now);
+  if (accountKey) {
+    incrementBucket(accountFailureBuckets, accountKey, now);
+  }
+}
+
+function clearAccountLoginFailures(accountKey) {
+  if (accountKey) {
+    accountFailureBuckets.delete(accountKey);
+  }
 }
 
 /**
@@ -62,8 +96,9 @@ function clearLoginFailures(key) {
  * Hatalı kullanıcı/şifrede 401 Unauthorized, yanlış rol seçiminde 403 Forbidden döner.
  */
 router.post('/login', async (req, res, next) => {
+  const clientKey = getClientKey(req);
+  let reservedInFlight = false;
   try {
-    const clientKey = getClientKey(req);
     checkLoginRateLimit(clientKey);
 
     const body = req.body || {};
@@ -77,6 +112,8 @@ router.post('/login', async (req, res, next) => {
 
     const identifier = requireText(rawIdentifier, 'identifier', 160);
     const password = requireText(rawPassword, 'password', 128);
+    const accountKey = `${clientKey}::${identifier.toLowerCase()}`;
+    checkLoginRateLimit(clientKey, accountKey);
 
     let expectedRole = null;
     if (body.role !== undefined && body.role !== null) {
@@ -91,6 +128,10 @@ router.post('/login', async (req, res, next) => {
       }
     }
 
+    // Eşzamanlı istek patlamalarını scrypt öncesinde senkron rezerve et
+    ipInFlightCounts.set(clientKey, (ipInFlightCounts.get(clientKey) || 0) + 1);
+    reservedInFlight = true;
+
     const userRecord = await findUserForLogin(identifier);
     // Zamanlama saldırısıyla hesap tespitini önlemek için kullanıcı olmasa da scrypt çalıştırılır.
     const passwordOk = await verifyPasswordAsync(
@@ -99,16 +140,17 @@ router.post('/login', async (req, res, next) => {
     );
 
     if (!userRecord || !passwordOk) {
-      recordLoginFailure(clientKey);
+      recordLoginFailure(clientKey, accountKey);
       throw new HttpError(401, 'E-posta/kullanıcı adı veya şifre hatalı.');
     }
 
     if (expectedRole && userRecord.role !== expectedRole) {
-      recordLoginFailure(clientKey);
+      recordLoginFailure(clientKey, accountKey);
       throw new HttpError(403, 'Bu hesap seçilen rol ile giriş yapma yetkisine sahip değildir.');
     }
 
-    clearLoginFailures(clientKey);
+    // Yalnızca başarıyla giriş yapılan hesabın sayacı sıfırlanır; IP sayacı başka hesapların denemelerini korur.
+    clearAccountLoginFailures(accountKey);
 
     const safeUser = {
       id: Number(userRecord.id),
@@ -141,6 +183,12 @@ router.post('/login', async (req, res, next) => {
     });
   } catch (err) {
     next(err);
+  } finally {
+    if (reservedInFlight) {
+      const remaining = (ipInFlightCounts.get(clientKey) || 1) - 1;
+      if (remaining <= 0) ipInFlightCounts.delete(clientKey);
+      else ipInFlightCounts.set(clientKey, remaining);
+    }
   }
 });
 

@@ -14,7 +14,7 @@ Tüm modüllerin (veritabanı, rol bazlı kimlik doğrulama/JWT/RBAC, yeni öğr
 | `src/tests/integration.test.mjs` | Uçtan uca (E2E) işlevsel, Auth/RBAC/IDOR ve öğrenci ekleme senaryoları | 10 | 10 | 0 |
 | `src/tests/integrity.test.mjs` | Veri doğrulama, domain tetikleyicileri, referans bütünlüğü ve Auth/RBAC (`401`/`403`) | 100 | 100 | 0 |
 | `src/tests/sql-injection.test.mjs` | Parametreli sorgu, SQL injection (`Login` ve `POST /api/students` dâhil), `ILIKE` kaçışı ve HPP koruması | 103 | 103 | 0 |
-| **Otomatik Test Toplamı** | **Tüm test betikleri (`scripts/testleri-calistir.*`)** | **213** | **213** | **0** |
+| **Otomatik Test Toplamı** | **Tüm test betikleri (`scripts/windows/testleri-calistir.bat`, `scripts/linux/testleri-calistir.sh`)** | **213** | **213** | **0** |
 | `docs/ornek-sorgular.sql` | Çoklu tablo (`JOIN`) örnek SQL sorgu betiği (`ON_ERROR_STOP=1`) | 1 | 1 | 0 |
 | `src/frontend` (`npm run build`) | Vue 3 + Vite üretim derlemesi | 1 | 1 | 0 |
 
@@ -53,8 +53,8 @@ Tüm modüllerin (veritabanı, rol bazlı kimlik doğrulama/JWT/RBAC, yeni öğr
 
 ```bash
 # Tek adımda çalıştırma (önerilen — src/backend/.env hazır olmalı):
-# Windows: scripts\testleri-calistir.bat
-# macOS & Linux: ./scripts/testleri-calistir.sh
+# Windows: scripts\windows\testleri-calistir.bat
+# macOS & Linux: ./scripts/linux/testleri-calistir.sh
 
 # Manuel çalıştırma:
 # 1. Boş test veritabanı oluşturup şema ve seed yükleyin

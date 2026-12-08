@@ -1,4 +1,4 @@
-import { query } from '../db/pool.js';
+import { pool, query } from '../db/pool.js';
 
 /**
  * E-posta, kullanıcı adı (username) veya öğrenci numarası (student_number) ile kullanıcıyı bulur.
@@ -57,6 +57,74 @@ export async function findIdentifierConflicts({ email, student_number, username 
  * Yeni öğrenci kaydı oluşturur. Rol her zaman 'student' olarak yazılır.
  * Dönen kayıt parola özetini içermez.
  */
+export async function createStudentAtomic({
+  full_name,
+  email,
+  student_number,
+  username = null,
+  password_hash,
+  department = null,
+  grade_level = null,
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Çapraz sütun çakışmalarını (TOCTOU) önlemek için tüm tanımlayıcıları sabit sırada kilitle
+    const lockKeys = [email, student_number, username]
+      .filter((v) => typeof v === 'string' && v.trim() !== '')
+      .map((v) => v.trim().toLowerCase())
+      .filter((v, idx, arr) => arr.indexOf(v) === idx)
+      .sort();
+
+    for (const key of lockKeys) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+    }
+
+    const conflictSql = `
+      SELECT v.field
+      FROM (VALUES ('email', $1::text), ('student_number', $2::text), ('username', $3::text)) AS v(field, val)
+      WHERE v.val IS NOT NULL
+        AND EXISTS (
+          SELECT 1
+          FROM users u
+          WHERE LOWER(btrim(u.email)) = LOWER(v.val)
+             OR (u.username IS NOT NULL AND LOWER(btrim(u.username)) = LOWER(v.val))
+             OR (u.student_number IS NOT NULL AND LOWER(btrim(u.student_number)) = LOWER(v.val))
+        )
+    `;
+    const conflictRes = await client.query(conflictSql, [email, student_number, username]);
+    if (conflictRes.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return { conflicts: conflictRes.rows.map((r) => r.field), student: null };
+    }
+
+    const insertSql = `
+      INSERT INTO users (full_name, email, student_number, username, password_hash, role, department, grade_level)
+      VALUES ($1, $2, $3, $4, $5, 'student', $6, $7)
+      RETURNING id, full_name, username, student_number, email, role, department, grade_level, created_at
+    `;
+    const insertRes = await client.query(insertSql, [
+      full_name,
+      email,
+      student_number,
+      username,
+      password_hash,
+      department,
+      grade_level,
+    ]);
+    await client.query('COMMIT');
+    return { conflicts: [], student: insertRes.rows[0] };
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {}
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function createStudent({
   full_name,
   email,
